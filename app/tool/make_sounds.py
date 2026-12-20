@@ -1,0 +1,123 @@
+"""웹 버전(index.html)의 Web Audio 효과음을 같은 소리의 WAV 파일로 만듭니다.
+
+실행: python3 tool/make_sounds.py  (app 폴더에서)
+결과: assets/audio/*.wav
+"""
+import math, os, random, struct, wave
+
+SR = 44100
+MASTER = 0.8
+OUT = os.path.join(os.path.dirname(__file__), '..', 'assets', 'audio')
+
+
+def buf(sec):
+    return [0.0] * int(SR * sec)
+
+
+def env(i, n, att, vol):
+    """지수형 엔벨로프: 0.0001 -> vol (att초) -> 0.0001 (끝)."""
+    t = i / SR
+    dur = n / SR
+    if t < att:
+        return 0.0001 * (vol / 0.0001) ** (t / att)
+    return vol * (0.0001 / vol) ** ((t - att) / max(dur - att, 1e-6))
+
+
+def osc(kind, phase):
+    p = phase % 1.0
+    if kind == 'sine':
+        return math.sin(2 * math.pi * p)
+    if kind == 'triangle':
+        return 4 * abs(p - 0.5) - 1
+    raise ValueError(kind)
+
+
+def tone(out, f, dur, kind='sine', vol=0.2, when=0.0, slide=None):
+    start = int(when * SR)
+    n = int(dur * SR)
+    phase = 0.0
+    for i in range(n):
+        if start + i >= len(out):
+            break
+        ff = f * (slide / f) ** (i / n) if slide else f
+        phase += ff / SR
+        out[start + i] += osc(kind, phase) * env(i, n, 0.012, vol)
+
+
+def lowpass(xs, cutoff):
+    rc = 1 / (2 * math.pi * cutoff)
+    a = (1 / SR) / (rc + 1 / SR)
+    y = 0.0
+    res = []
+    for x in xs:
+        y += a * (x - y)
+        res.append(y)
+    return res
+
+
+def thud(out, vol, when=0.0):
+    n = int(SR * 0.35)
+    noise = [(random.random() * 2 - 1) * (1 - i / n) ** 2 for i in range(n)]
+    noise = lowpass(lowpass(noise, 500), 500)
+    start = int(when * SR)
+    for i, v in enumerate(noise):
+        if start + i < len(out):
+            out[start + i] += v * vol * 2.2
+
+
+def save(name, xs):
+    os.makedirs(OUT, exist_ok=True)
+    with wave.open(os.path.join(OUT, name), 'wb') as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes(b''.join(struct.pack('<h', int(max(-1, min(1, v * MASTER)) * 32767)) for v in xs))
+
+
+random.seed(7)
+
+s = buf(0.45)
+tone(s, 523, 0.16, 'triangle', 0.16)
+tone(s, 784, 0.3, 'triangle', 0.16, 0.1)
+save('start.wav', s)
+
+NOTES = [523, 587, 659, 784, 880, 1047, 1175, 1319]
+for i, f in enumerate(NOTES):
+    s = buf(0.4)
+    tone(s, f, 0.22, 'triangle', 0.17)
+    tone(s, f * 1.5, 0.3, 'sine', 0.08, 0.06)
+    save(f'coin{i}.wav', s)
+
+s = buf(0.5)
+thud(s, 0.9)
+tone(s, 160, 0.4, 'sine', 0.35, 0, 55)
+save('hit.wav', s)
+
+s = buf(1.4)
+thud(s, 0.7)
+tone(s, 440, 0.28, 'triangle', 0.16, 0.15)
+tone(s, 370, 0.28, 'triangle', 0.16, 0.37)
+tone(s, 294, 0.7, 'triangle', 0.16, 0.59)
+save('over.wav', s)
+
+s = buf(0.75)
+for i, f in enumerate([523, 659, 784, 1047]):
+    tone(s, f, 0.3, 'triangle', 0.14, i * 0.1)
+save('best.wav', s)
+
+# 강물 소리: 저역 통과 브라운 노이즈, 끝과 처음을 교차 페이드해 끊김 없이 반복
+n = SR * 4
+b = 0.0
+raw = []
+for _ in range(n + SR // 2):
+    b = (b + 0.02 * (random.random() * 2 - 1)) / 1.02
+    raw.append(b * 3.5)
+raw = lowpass(raw, 700)
+fade = SR // 2
+loop = raw[:n]
+for i in range(fade):
+    k = i / fade
+    loop[i] = raw[n + i] * (1 - k) + raw[i] * k
+peak = max(abs(v) for v in loop) or 1
+save('river.wav', [v / peak * 0.5 for v in loop])
+print('done')

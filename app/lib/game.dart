@@ -1,0 +1,495 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import 'paint.dart';
+import 'sound.dart';
+import 'store.dart';
+
+/// 게임 진행 상태.
+enum Phase { menu, play, pause, crash, over }
+
+/// 난이도별 수치. 웹 버전(index.html)의 DIFF와 같은 값입니다.
+class Diff {
+  const Diff(this.id, this.name,
+      {required this.s0,
+      required this.acc,
+      required this.max,
+      required this.sp,
+      required this.min,
+      required this.logMove,
+      required this.rockGrow});
+
+  final String id, name;
+  final double s0, acc, max, sp, min, logMove, rockGrow;
+}
+
+const diffs = <String, Diff>{
+  'easy': Diff('easy', '쉬움', s0: 140, acc: 4.5, max: 360, sp: 1.3, min: .5, logMove: 25, rockGrow: .25),
+  'normal': Diff('normal', '보통', s0: 170, acc: 7, max: 470, sp: 1, min: .36, logMove: 15, rockGrow: .4),
+  'hard': Diff('hard', '어려움', s0: 205, acc: 9.5, max: 560, sp: .8, min: .3, logMove: 5, rockGrow: .6),
+};
+
+const maxLives = 3;
+
+class Obstacle {
+  Obstacle.rock(this.x, this.y, this.r, this.shape)
+      : log = false,
+        w = 0,
+        h = 0,
+        vx = 0;
+  Obstacle.log(this.x, this.y, this.w, this.h, this.vx)
+      : log = true,
+        r = 0,
+        shape = const [];
+
+  final bool log;
+  double x, y, vx;
+  final double r, w, h;
+  final List<(double, double)> shape;
+  bool gone = false;
+}
+
+class Lantern {
+  Lantern(this.x, this.y, this.p) : base = x;
+  double x, y, p;
+  final double base;
+  bool done = false;
+}
+
+class Ripple {
+  Ripple(this.x, this.y, this.r, this.a);
+  double x, y, r, a;
+}
+
+class Spark {
+  Spark(this.x, this.y, this.vx, this.vy, this.life, this.color);
+  double x, y, vx, vy, life;
+  final Color color;
+}
+
+class Streak {
+  Streak(this.x, this.y, this.l, this.a, this.s);
+  double x, y;
+  final double l, a, s;
+}
+
+class Reed {
+  Reed(this.y, this.o, this.h, this.n, this.c);
+  final double y, o, h, c;
+  final int n;
+}
+
+class Fly {
+  Fly(this.x, this.y, this.p, this.v);
+  double x, y, p;
+  final double v;
+}
+
+class RiverGame extends FlameGame {
+  RiverGame(this.store, this.sfx) {
+    diff = diffs[store.diff] ?? diffs['normal']!;
+    best.value = store.best(diff.id);
+  }
+
+  final Store store;
+  final Sfx sfx;
+  final _rng = math.Random();
+  double rnd(double a, double b) => a + _rng.nextDouble() * (b - a);
+
+  // 화면에 보이는 값 (Flutter 위젯이 구독)
+  final phase = ValueNotifier(Phase.menu);
+  final score = ValueNotifier(0);
+  final best = ValueNotifier(0);
+  final lives = ValueNotifier(maxLives);
+
+  late Diff diff;
+  String cause = 'rock';
+  bool newBest = false;
+  int got = 0;
+
+  double W = 0, H = 0, bank = 30;
+  double boatX = 0, boatTx = 0, boatY = 0, tilt = 0;
+  double t = 0, speed = 90, dist = 0, spawnT = 0, lanT = 0, ripT = 0, flow = 0;
+  double crashT = 0, shake = 0, inv = 0, flash = 0;
+  int keyDir = 0;
+
+  List<Obstacle> obs = [];
+  List<Lantern> lans = [];
+  List<Ripple> rips = [];
+  List<Spark> sparks = [];
+  List<Streak> streaks = [];
+  List<Reed> reedsL = [], reedsR = [];
+  List<Fly> flies = [];
+  Paint? water;
+
+  @override
+  Color backgroundColor() => const Color(0xFF0B2638);
+
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    _layout(size.x, size.y);
+  }
+
+  void _layout(double w, double h) {
+    if (w <= 0 || h <= 0) return;
+    W = w;
+    H = h;
+    bank = (W * .07).clamp(18, 54).toDouble();
+    boatY = H * .74;
+    water = Paint()
+      ..shader = Gradient.linear(Offset.zero, Offset(0, H),
+          const [Color(0xFF0B2638), Color(0xFF0F3147), Color(0xFF0A2233)], const [0, .55, 1]);
+    streaks = [
+      for (var i = 0; i < (W * H / 9000).round(); i++)
+        Streak(rnd(bank, W - bank), rnd(0, H), rnd(14, 46), rnd(.05, .16), rnd(.8, 1.25))
+    ];
+    List<Reed> mk() {
+      final a = <Reed>[];
+      for (var y = 0.0; y < H + 120; y += rnd(16, 30)) {
+        a.add(Reed(y, rnd(-6, 14), rnd(14, 30), 2 + _rng.nextInt(3), _rng.nextDouble()));
+      }
+      return a;
+    }
+
+    reedsL = mk();
+    reedsR = mk();
+    flies = [
+      for (var i = 0; i < 9; i++)
+        Fly(_rng.nextBool() ? rnd(0, bank + 20) : rnd(W - bank - 20, W), rnd(0, H), rnd(0, 6), rnd(.3, .9))
+    ];
+    if (boatX == 0) boatX = W / 2;
+    boatX = boatTx = boatX.clamp(bank + 22, W - bank - 22).toDouble();
+  }
+
+  // ---------- 조작 ----------
+
+  void aim(double x) {
+    if (phase.value != Phase.play || W == 0) return;
+    boatTx = x.clamp(bank + 22, W - bank - 22).toDouble();
+  }
+
+  void setDiff(String id) {
+    final d = diffs[id];
+    if (d == null) return;
+    diff = d;
+    store.diff = id;
+    best.value = store.best(id);
+  }
+
+  void start() {
+    obs = [];
+    lans = [];
+    rips = [];
+    sparks = [];
+    t = 0;
+    speed = diff.s0;
+    dist = 0;
+    got = 0;
+    spawnT = .7;
+    lanT = 1.3;
+    crashT = 0;
+    shake = 0;
+    inv = 0;
+    flash = 0;
+    newBest = false;
+    score.value = 0;
+    lives.value = maxLives;
+    boatX = boatTx = W / 2;
+    tilt = 0;
+    phase.value = Phase.play;
+    sfx.play('start.wav');
+  }
+
+  void pause() {
+    if (phase.value != Phase.play) return;
+    phase.value = Phase.pause;
+    sfx.pauseAmbient();
+  }
+
+  void resume() {
+    if (phase.value != Phase.pause) return;
+    phase.value = Phase.play;
+    sfx.resumeAmbient();
+  }
+
+  void toMenu() => phase.value = Phase.menu;
+
+  // ---------- 생성 ----------
+
+  void _spawnObstacle() {
+    final rw = W - bank * 2;
+    for (var tries = 0; tries < 6; tries++) {
+      if (_rng.nextDouble() < (t > 8 ? .38 : .2)) {
+        final w = rnd(rw * .28, rw * .5).clamp(60, math.max(60, rw - 96)).toDouble();
+        final x = rnd(bank, W - bank - w);
+        final vx = t > diff.logMove ? rnd(25, 55) * (_rng.nextBool() ? -1 : 1) : 0.0;
+        if (obs.every((p) => p.y > 40 || !p.log)) {
+          obs.add(Obstacle.log(x, -40, w, 20, vx));
+          return;
+        }
+      } else {
+        final r = rnd(14, (16 + t * diff.rockGrow).clamp(18, 28).toDouble());
+        final x = rnd(bank + r + 4, W - bank - r - 4);
+        final y = -r - 10;
+        final ok = obs.every((p) => p.y > 60 || p.log || math.sqrt(math.pow(p.x - x, 2) + math.pow(p.y - y, 2)) > p.r + r + 70);
+        if (ok) {
+          obs.add(Obstacle.rock(x, y, r, randomRockShape(rnd)));
+          return;
+        }
+      }
+    }
+  }
+
+  void _spawnLantern() {
+    for (var i = 0; i < 6; i++) {
+      final x = rnd(bank + 20, W - bank - 20);
+      const y = -24.0;
+      final free = obs.every((o) =>
+          o.y > 70 ||
+          (o.log ? (x < o.x - 24 || x > o.x + o.w + 24) : _dist(o.x, o.y, x, y) > o.r + 34));
+      if (free) {
+        lans.add(Lantern(x, y, rnd(0, 6)));
+        return;
+      }
+    }
+  }
+
+  double _dist(double ax, double ay, double bx, double by) =>
+      math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+
+  // ---------- 진행 ----------
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    if (W == 0 || phase.value == Phase.pause) return;
+    dt = math.min(dt, .033);
+    t += dt;
+    final ph = phase.value;
+    if (ph == Phase.play) {
+      speed = math.min(diff.max, diff.s0 + t * diff.acc);
+      inv = math.max(0, inv - dt);
+      if (keyDir != 0) boatTx = (boatTx + keyDir * 380 * dt).clamp(bank + 22, W - bank - 22).toDouble();
+      final px = boatX;
+      boatX += (boatTx - boatX) * math.min(1, dt * 13);
+      final target = ((boatX - px) / dt * .0012).clamp(-.32, .32);
+      tilt += (target - tilt) * math.min(1, dt * 10);
+      dist += speed * dt / 45;
+      spawnT -= dt;
+      if (spawnT <= 0) {
+        _spawnObstacle();
+        spawnT = math.max(diff.min, (1.05 - t * .013) * diff.sp) * rnd(.8, 1.2);
+      }
+      lanT -= dt;
+      if (lanT <= 0) {
+        _spawnLantern();
+        lanT = rnd(1.1, 2);
+      }
+      ripT -= dt;
+      if (ripT <= 0) {
+        rips.add(Ripple(boatX, boatY + 10, 5, .55));
+        ripT = .09;
+      }
+    } else if (ph == Phase.crash) {
+      crashT += dt;
+      speed *= math.pow(.15, dt);
+      if (crashT > .9) _gameOver();
+    } else {
+      speed = 90;
+      tilt *= .9;
+      ripT -= dt;
+      if (ripT <= 0 && ph == Phase.menu) {
+        rips.add(Ripple(boatX, boatY + 10, 5, .4));
+        ripT = .16;
+      }
+    }
+
+    final v = speed * dt;
+    flow += v;
+    for (final s in streaks) {
+      s.y += v * s.s;
+      if (s.y > H + 50) {
+        s.y = -50;
+        s.x = rnd(bank, W - bank);
+      }
+    }
+    for (final r in rips) {
+      r.y += v;
+      r.r += 34 * dt;
+      r.a -= dt * .9;
+    }
+    rips.removeWhere((r) => r.a <= 0);
+    for (final o in obs) {
+      o.y += v;
+      if (o.log && o.vx != 0) {
+        o.x += o.vx * dt;
+        if (o.x < bank) {
+          o.x = bank;
+          o.vx = -o.vx;
+        }
+        if (o.x + o.w > W - bank) {
+          o.x = W - bank - o.w;
+          o.vx = -o.vx;
+        }
+      }
+    }
+    obs.removeWhere((o) => o.y > H + 60);
+    for (final l in lans) {
+      l.y += v * .92;
+      l.p += dt * 2;
+      l.x = l.base + math.sin(l.p) * 8;
+    }
+    lans.removeWhere((l) => l.y > H + 40);
+    for (final s in sparks) {
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vy += 60 * dt;
+      s.life -= dt * 1.6;
+    }
+    sparks.removeWhere((s) => s.life <= 0);
+    for (final f in flies) {
+      f.p += dt * f.v * 2;
+      f.y += math.sin(f.p * .7) * .3 - v * .15;
+      if (f.y < -10) f.y = H + 10;
+      if (f.y > H + 10) f.y = -10;
+    }
+    shake = math.max(0, shake - dt * 30);
+    flash = math.max(0, flash - dt * 2.5);
+
+    if (phase.value == Phase.play) _collide();
+  }
+
+  void _collide() {
+    final bx = boatX, by = boatY - 2;
+    const br = 12.0;
+    for (final o in obs) {
+      bool hit;
+      if (o.log) {
+        final qx = bx.clamp(o.x, o.x + o.w).toDouble();
+        final qy = by.clamp(o.y, o.y + o.h).toDouble();
+        hit = _dist(qx, qy, bx, by) < br;
+      } else {
+        hit = _dist(o.x, o.y, bx, by) < o.r * .86 + br;
+      }
+      if (hit && inv <= 0) {
+        o.gone = true;
+        _hitBoat(o.log ? 'log' : 'rock');
+        break;
+      }
+    }
+    obs.removeWhere((o) => o.gone);
+    for (final l in lans) {
+      if (!l.done && _dist(l.x, l.y, bx, by) < 28) {
+        l.done = true;
+        sfx.play('coin${got % 8}.wav');
+        HapticFeedback.selectionClick();
+        got++;
+        for (var i = 0; i < 14; i++) {
+          final a = rnd(0, math.pi * 2), s = rnd(40, 140);
+          sparks.add(Spark(l.x, l.y, math.cos(a) * s, math.sin(a) * s - 40, 1, const Color(0xFFFFD27A)));
+        }
+      }
+    }
+    lans.removeWhere((l) => l.done);
+    score.value = dist.floor() + got * 10;
+  }
+
+  void _hitBoat(String kind) {
+    lives.value--;
+    flash = 1;
+    if (lives.value > 0) {
+      inv = 1.8;
+      shake = 7;
+      sfx.play('hit.wav');
+      HapticFeedback.mediumImpact();
+      for (var i = 0; i < 10; i++) {
+        final a = rnd(0, math.pi * 2), s = rnd(40, 120);
+        sparks.add(Spark(boatX, boatY, math.cos(a) * s, math.sin(a) * s - 30, .8, const Color(0xFFCFE6F5)));
+      }
+    } else {
+      phase.value = Phase.crash;
+      crashT = 0;
+      shake = 8;
+      cause = kind;
+      sfx.play('over.wav');
+      HapticFeedback.heavyImpact();
+    }
+  }
+
+  void _gameOver() {
+    obs = [];
+    lans = [];
+    final s = score.value;
+    newBest = s > best.value && s > 0;
+    if (newBest) {
+      best.value = s;
+      store.setBest(diff.id, s);
+      Future.delayed(const Duration(milliseconds: 300), () => sfx.play('best.wav'));
+    }
+    phase.value = Phase.over;
+  }
+
+  // ---------- 그리기 ----------
+
+  @override
+  void render(Canvas canvas) {
+    final c = canvas;
+    if (W == 0) return;
+    c.save();
+    c.clipRect(Rect.fromLTWH(0, 0, W, H));
+    if (shake > 0) c.translate(rnd(-shake, shake), rnd(-shake, shake));
+    c.drawRect(Rect.fromLTWH(-10, -10, W + 20, H + 20), water!);
+    drawMoonShimmer(c, W, H, t);
+    final sp = Paint()
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round;
+    for (final s in streaks) {
+      sp.color = rgba(170, 215, 240, s.a);
+      c.drawLine(Offset(s.x, s.y), Offset(s.x, s.y + s.l), sp);
+    }
+    final rp = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    for (final r in rips) {
+      rp.color = rgba(200, 232, 255, r.a * .55);
+      c.drawOval(Rect.fromCenter(center: Offset(r.x, r.y), width: r.r * 3, height: r.r * 1.1), rp);
+    }
+    for (final o in obs) {
+      o.log ? drawLog(c, o.x, o.y, o.w, o.h) : drawRock(c, o.x, o.y, o.r, o.shape, t);
+    }
+    for (final l in lans) {
+      drawLantern(c, l.x, l.y, 1, t + l.p);
+    }
+    if (phase.value == Phase.crash) {
+      drawBoat(c, boatX, boatY + crashT * 10, tilt + crashT * 1.4, math.max(0, 1 - crashT * .9), t);
+    } else {
+      final blink = inv > 0 && (inv * 8).floor().isOdd;
+      drawBoat(c, boatX, boatY + math.sin(t * 3) * 1.5, tilt + math.sin(t * 2.2) * .03, blink ? .3 : 1, t);
+    }
+    drawBanks(c, W, H, bank, flow, t, reedsL, reedsR);
+    for (final f in flies) {
+      final a = (.35 + .35 * math.sin(f.p * 3)).clamp(0, 1).toDouble();
+      drawGlow(c, f.x, f.y, 7, a);
+      c.drawRect(Rect.fromLTWH(f.x - 1, f.y - 1, 2, 2), Paint()..color = rgba(255, 243, 176, a));
+    }
+    final kp = Paint();
+    for (final s in sparks) {
+      kp.color = s.color.withValues(alpha: s.life.clamp(0, 1).toDouble());
+      c.drawCircle(Offset(s.x, s.y), 2.4, kp);
+    }
+    c.restore();
+    if (flash > 0) {
+      c.drawRect(
+          Rect.fromLTWH(0, 0, W, H),
+          Paint()
+            ..shader = Gradient.radial(Offset(W / 2, H / 2), math.max(W, H) * .75,
+                [const Color(0x00E5432F), rgba(229, 67, 47, .55 * flash)], const [.4, 1]));
+    }
+    super.render(c);
+  }
+}

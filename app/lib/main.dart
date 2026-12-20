@@ -1,0 +1,462 @@
+import 'dart:math' as math;
+
+import 'package:flame/game.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'game.dart';
+import 'paint.dart';
+import 'sound.dart';
+import 'store.dart';
+
+const deep = Color(0xFF06121B);
+const ink = Color(0xFFF4EAD8);
+const glow = Color(0xFFFFB84D);
+const cream = Color(0xFFFFE2A8);
+const soft = Color(0xFFCFDBE3);
+const muted = Color(0xFF8FA6B5);
+
+TextStyle jua(double size, [Color color = ink]) => TextStyle(fontFamily: 'Jua', fontSize: size, height: 1.05, color: color);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = await Store.open();
+  runApp(RiverApp(store: store));
+}
+
+class RiverApp extends StatelessWidget {
+  const RiverApp({super.key, required this.store});
+  final Store store;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: '강물 등불',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        fontFamily: 'GowunDodum',
+        scaffoldBackgroundColor: deep,
+      ),
+      home: GameScreen(store: store),
+    );
+  }
+}
+
+class GameScreen extends StatefulWidget {
+  const GameScreen({super.key, required this.store});
+  final Store store;
+
+  @override
+  State<GameScreen> createState() => _GameScreenState();
+}
+
+class _GameScreenState extends State<GameScreen> {
+  late final Sfx sfx = Sfx(muted: widget.store.muted);
+  late final RiverGame game = RiverGame(widget.store, sfx);
+  late final AppLifecycleListener _life;
+  final _mute = ValueNotifier(false);
+
+  @override
+  void initState() {
+    super.initState();
+    _mute.value = sfx.muted;
+    // 앱이 백그라운드로 가거나 전화가 오면 자동으로 멈춥니다.
+    _life = AppLifecycleListener(onInactive: game.pause, onHide: game.pause);
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    sfx.init();
+    game.start();
+  }
+
+  void _toggleMute() {
+    sfx.init();
+    sfx.setMuted(!sfx.muted);
+    widget.store.muted = sfx.muted;
+    _mute.value = sfx.muted;
+  }
+
+  void _togglePause() => game.phase.value == Phase.play ? game.pause() : game.resume();
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    final k = e.logicalKey;
+    final left = k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.keyA;
+    final right = k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.keyD;
+    if (e is KeyDownEvent) {
+      if (left) game.keyDir = -1;
+      if (right) game.keyDir = 1;
+      if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.keyP) _togglePause();
+      if (k == LogicalKeyboardKey.keyM) _toggleMute();
+    } else if (e is KeyUpEvent) {
+      if ((left && game.keyDir < 0) || (right && game.keyDir > 0)) game.keyDir = 0;
+    }
+    return left || right ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Focus(
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: SafeArea(
+          bottom: false,
+          child: Column(children: [
+            _header(),
+            Expanded(
+              child: Stack(children: [
+                Positioned.fill(
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (e) => game.aim(e.localPosition.dx),
+                    onPointerMove: (e) => game.aim(e.localPosition.dx),
+                    onPointerHover: (e) => game.aim(e.localPosition.dx),
+                    child: ClipRect(child: GameWidget(game: game)),
+                  ),
+                ),
+                Positioned(top: 10, left: 12, child: _lives()),
+                Positioned.fill(child: _overlay()),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _header() {
+    Widget stat(String label, ValueNotifier<int> v, Color color) => Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 13, color: muted, height: 1.1)),
+            ValueListenableBuilder(
+              valueListenable: v,
+              builder: (_, n, _) => Text('$n', style: jua(22, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+            ),
+          ],
+        );
+
+    return Container(
+      color: deep,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Row(children: [
+        Expanded(child: Text('강물 등불', style: jua(24, cream), overflow: TextOverflow.ellipsis)),
+        stat('점수', game.score, glow),
+        const SizedBox(width: 12),
+        stat('최고', game.best, ink),
+        const SizedBox(width: 10),
+        ValueListenableBuilder(
+          valueListenable: _mute,
+          builder: (_, m, _) => _IconBox(
+            icon: m ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+            label: m ? '소리 켜기' : '소리 끄기',
+            onTap: _toggleMute,
+          ),
+        ),
+        const SizedBox(width: 8),
+        ValueListenableBuilder(
+          valueListenable: game.phase,
+          builder: (_, p, _) => _IconBox(
+            icon: Icons.pause_rounded,
+            label: '일시정지',
+            onTap: p == Phase.play || p == Phase.pause ? _togglePause : null,
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _lives() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([game.phase, game.lives]),
+      builder: (_, _) {
+        final p = game.phase.value;
+        if (p == Phase.menu || p == Phase.over) return const SizedBox.shrink();
+        return Semantics(
+          label: '남은 배 ${game.lives.value}척',
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(color: const Color(0xB306121B), borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              for (var i = 0; i < maxLives; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Opacity(
+                    opacity: i < game.lives.value ? 1 : .18,
+                    child: const CustomPaint(size: Size(26, 20), painter: _MiniBoat()),
+                  ),
+                ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _overlay() {
+    return ValueListenableBuilder(
+      valueListenable: game.phase,
+      builder: (_, p, _) {
+        final card = switch (p) {
+          Phase.menu => _menuCard(),
+          Phase.pause => _card([
+              Text('잠시 멈춤', style: jua(44, cream), textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              const Text('준비되면 다시 출발하세요.', style: TextStyle(fontSize: 16, color: soft), textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              _GoButton('계속하기', game.resume),
+            ]),
+          Phase.over => _overCard(),
+          _ => null,
+        };
+        if (card == null) return const SizedBox.shrink();
+        return Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x3306121B), Color(0xB306121B)],
+            ),
+          ),
+          padding: const EdgeInsets.all(16),
+          alignment: Alignment.center,
+          child: SingleChildScrollView(child: card),
+        );
+      },
+    );
+  }
+
+  Widget _card(List<Widget> children) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 340),
+      padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+      decoration: BoxDecoration(
+        color: const Color(0xEB0B2233),
+        border: Border.all(color: const Color(0x1FFFFFFF)),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 50, offset: Offset(0, 20))],
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    );
+  }
+
+  Widget _menuCard() {
+    Widget rule(CustomPainter icon, String text) => Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(12)),
+          child: Row(children: [
+            ClipRRect(borderRadius: BorderRadius.circular(6), child: CustomPaint(size: const Size(36, 36), painter: icon)),
+            const SizedBox(width: 12),
+            Expanded(child: Text(text, style: const TextStyle(fontSize: 16, color: soft))),
+          ]),
+        );
+
+    return _card([
+      Text('강물 등불', style: jua(44, cream), textAlign: TextAlign.center),
+      const SizedBox(height: 12),
+      const Text('화면을 손가락으로 좌우로 끌어 종이배를 움직이세요.',
+          style: TextStyle(fontSize: 16, color: soft), textAlign: TextAlign.center),
+      const SizedBox(height: 16),
+      rule(const _RockIcon(), '바위·통나무 피하기 · 배 3척'),
+      rule(const _LanternIcon(), '등불을 모으면 +10점'),
+      const SizedBox(height: 12),
+      const Text('난이도', style: TextStyle(fontSize: 14, color: muted)),
+      const SizedBox(height: 6),
+      _DiffPicker(game: game),
+      const SizedBox(height: 16),
+      _GoButton('시작하기', _start),
+    ]);
+  }
+
+  Widget _overCard() {
+    final title = game.cause == 'log' ? '통나무에 걸렸어요' : '바위에 부딪혔어요';
+    return _card([
+      Text(title, style: jua(32, cream), textAlign: TextAlign.center),
+      const SizedBox(height: 10),
+      Text('${game.score.value}',
+          style: jua(56, glow).copyWith(height: 1, fontFeatures: const [FontFeature.tabularFigures()]),
+          textAlign: TextAlign.center),
+      const SizedBox(height: 8),
+      Text(
+        game.newBest ? '새 최고 기록이에요!' : '${game.diff.name} 최고 기록 ${game.best.value} · 등불 ${game.got}개',
+        style: TextStyle(
+            fontSize: 16, color: game.newBest ? cream : soft, fontWeight: game.newBest ? FontWeight.w700 : FontWeight.w400),
+        textAlign: TextAlign.center,
+      ),
+      const SizedBox(height: 16),
+      _GoButton('다시 하기', _start, autofocus: true),
+      const SizedBox(height: 12),
+      OutlinedButton(
+        onPressed: game.toMenu,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          foregroundColor: ink,
+          side: const BorderSide(color: Color(0x33FFFFFF)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: jua(18),
+        ),
+        child: const Text('난이도 바꾸기'),
+      ),
+    ]);
+  }
+}
+
+class _GoButton extends StatelessWidget {
+  const _GoButton(this.label, this.onTap, {this.autofocus = false});
+  final String label;
+  final VoidCallback onTap;
+  final bool autofocus;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: const [BoxShadow(color: Color(0xFFB9741F), offset: Offset(0, 4))],
+      ),
+      child: FilledButton(
+        autofocus: autofocus,
+        onPressed: onTap,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(54),
+          backgroundColor: glow,
+          foregroundColor: const Color(0xFF2A1503),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: jua(22),
+        ),
+        child: Text(label),
+      ),
+    );
+  }
+}
+
+class _IconBox extends StatelessWidget {
+  const _IconBox({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: onTap == null ? .35 : 1,
+      child: Material(
+        color: const Color(0xFF0F2A3D),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: Color(0x26FFFFFF)),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox(width: 44, height: 44, child: Icon(icon, color: ink, size: 24, semanticLabel: label)),
+        ),
+      ),
+    );
+  }
+}
+
+class _DiffPicker extends StatelessWidget {
+  const _DiffPicker({required this.game});
+  final RiverGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return StatefulBuilder(
+      builder: (context, setState) => Container(
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(14)),
+        child: Row(children: [
+          for (final d in diffs.values)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Semantics(
+                  selected: game.diff.id == d.id,
+                  button: true,
+                  child: Material(
+                    color: game.diff.id == d.id ? cream : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => setState(() => game.setDiff(d.id)),
+                      child: SizedBox(
+                        height: 44,
+                        child: Center(
+                          child: Text(d.name,
+                              style: jua(18, game.diff.id == d.id ? const Color(0xFF2A1503) : soft)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _MiniBoat extends CustomPainter {
+  const _MiniBoat();
+
+  @override
+  void paint(Canvas c, Size s) {
+    Path poly(List<double> xy) {
+      final p = Path()..moveTo(xy[0], xy[1]);
+      for (var i = 2; i < xy.length; i += 2) {
+        p.lineTo(xy[i], xy[i + 1]);
+      }
+      return p..close();
+    }
+
+    c.drawPath(poly([13, 1, 5, 12, 13, 12]), Paint()..color = const Color(0xFFFBF6EA));
+    c.drawPath(poly([13, 1, 21, 12, 13, 12]), Paint()..color = const Color(0xFFDDD0B6));
+    c.drawPath(poly([1, 12, 25, 12, 20, 18, 6, 18]), Paint()..color = const Color(0xFFEFE5D2));
+    c.drawPath(poly([13, 12, 25, 12, 20, 18, 13, 18]), Paint()..color = const Color(0xFFD4C6AB));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+final _iconRock = () {
+  final r = math.Random(3);
+  return randomRockShape((a, b) => a + r.nextDouble() * (b - a));
+}();
+
+class _RockIcon extends CustomPainter {
+  const _RockIcon();
+
+  @override
+  void paint(Canvas c, Size s) {
+    c.drawRect(Offset.zero & s, Paint()..color = const Color(0xFF0F3147));
+    drawRock(c, 18, 19, 11, _iconRock, 0, foam: false);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+class _LanternIcon extends CustomPainter {
+  const _LanternIcon();
+
+  @override
+  void paint(Canvas c, Size s) {
+    c.drawRect(Offset.zero & s, Paint()..color = const Color(0xFF0F3147));
+    drawLantern(c, 18, 17, .95, 0);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}

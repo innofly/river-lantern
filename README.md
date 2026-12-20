@@ -12,13 +12,16 @@
 
 ## 실행
 
-`index.html` 하나로 이루어진 정적 페이지입니다. 브라우저로 열면 바로 실행됩니다.
+- **웹 버전:** `index.html` 하나로 이루어진 정적 페이지입니다. 브라우저로 열면 바로 실행됩니다.
+- **앱 버전:** `app/` 폴더의 Flutter 프로젝트입니다. 자세한 내용은 [app/README.md](app/README.md)를 보세요.
 
 ## 파일 구성
 
 | 파일 | 내용 |
 |---|---|
-| `index.html` | 게임 전체 (HTML, CSS, JavaScript) |
+| `index.html` | 웹 버전 게임 전체 (HTML, CSS, JavaScript) |
+| `app/` | 앱 버전 (Flutter + Flame) |
+| `docs/game-design.md` | 게임성 보강 계획 |
 
 ## 문서
 
@@ -27,5 +30,6 @@
 ## 앞으로 할 일
 
 - [ ] 게임 다듬기: 특수 등불, 첫 실행 튜토리얼, 배경음악
-- [ ] 앱용 수정: 폰트 내장, 저장소를 Capacitor Preferences로 교체, 햅틱
-- [ ] Capacitor 프로젝트 구성 후 iOS 빌드 (Mac + Xcode 필요)
+- [x] Flutter + Flame으로 앱 버전 만들기 (폰트 내장, 햅틱, 자동 일시정지)
+- [ ] 앱 아이콘, 시작 화면, 앱 식별자 확정
+- [ ] Mac에서 iOS 빌드 후 TestFlight 테스트
