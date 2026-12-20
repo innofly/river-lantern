@@ -105,6 +105,32 @@ for i, f in enumerate([523, 659, 784, 1047]):
     tone(s, f, 0.3, 'triangle', 0.14, i * 0.1)
 save('best.wav', s)
 
+# 아슬아슬: 짧게 스치는 바람 소리 + 높은 맑은 음
+s = buf(0.35)
+n = int(SR * 0.22)
+g = random.Random(11)  # 강물 소리가 바뀌지 않도록 따로 씀
+noise = [(g.random() * 2 - 1) for _ in range(n)]
+lo = lowpass(noise, 3000)
+lo2 = lowpass(noise, 900)
+for i in range(n):
+    k = i / n
+    s[i] += (lo[i] - lo2[i]) * math.sin(math.pi * k) * 0.5
+tone(s, 1568, 0.18, 'sine', 0.07, 0.06)
+save('graze.wav', s)
+
+# 구간 전환: 부드러운 세 음 아르페지오
+s = buf(0.8)
+for i, f in enumerate([659, 784, 988]):
+    tone(s, f, 0.4, 'triangle', 0.1, i * 0.12)
+save('section.wav', s)
+
+# 연속 배율 상승: 짧게 두 음 올라감
+s = buf(0.45)
+tone(s, 784, 0.12, 'triangle', 0.15)
+tone(s, 1047, 0.25, 'triangle', 0.15, 0.08)
+tone(s, 1568, 0.22, 'sine', 0.05, 0.08)
+save('combo.wav', s)
+
 # 강물 소리: 저역 통과 브라운 노이즈, 끝과 처음을 교차 페이드해 끊김 없이 반복
 n = SR * 4
 b = 0.0

@@ -3,8 +3,10 @@ import 'dart:ui';
 
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle, Shadow;
 import 'package:flutter/services.dart';
 
+import 'level.dart';
 import 'paint.dart';
 import 'sound.dart';
 import 'store.dart';
@@ -12,51 +14,91 @@ import 'store.dart';
 /// 게임 진행 상태.
 enum Phase { menu, play, pause, crash, over }
 
-/// 난이도별 수치. 웹 버전(index.html)의 DIFF와 같은 값입니다.
+/// 난이도별 수치.
 class Diff {
-  const Diff(this.id, this.name,
-      {required this.s0,
-      required this.acc,
-      required this.max,
-      required this.sp,
-      required this.min,
-      required this.logMove,
-      required this.rockGrow});
+  const Diff(this.id, this.name, {required this.s0, required this.acc, required this.max, required this.sp});
 
   final String id, name;
-  final double s0, acc, max, sp, min, logMove, rockGrow;
+
+  /// 처음 속도, 초당 가속, 최고 속도(px/s).
+  final double s0, acc, max;
+
+  /// 패턴 사이 간격 배율. 클수록 여유롭습니다.
+  final double sp;
 }
 
 const diffs = <String, Diff>{
-  'easy': Diff('easy', '쉬움', s0: 140, acc: 4.5, max: 360, sp: 1.3, min: .5, logMove: 25, rockGrow: .25),
-  'normal': Diff('normal', '보통', s0: 170, acc: 7, max: 470, sp: 1, min: .36, logMove: 15, rockGrow: .4),
-  'hard': Diff('hard', '어려움', s0: 205, acc: 9.5, max: 560, sp: .8, min: .3, logMove: 5, rockGrow: .6),
+  'easy': Diff('easy', '쉬움', s0: 140, acc: 4.5, max: 360, sp: 1.3),
+  'normal': Diff('normal', '보통', s0: 170, acc: 7, max: 470, sp: 1),
+  'hard': Diff('hard', '어려움', s0: 205, acc: 9.5, max: 560, sp: .8),
 };
 
 const maxLives = 3;
 
+/// 개발용 옵션. 일반 빌드에서는 0과 false라 아무 영향이 없습니다.
+/// 예: flutter build web --dart-define=START_M=640 --dart-define=GOD=true
+const debugStartMeters = int.fromEnvironment('START_M');
+const debugGod = bool.fromEnvironment('GOD');
+
+/// 다음 등불을 이 시간(초) 안에 모으면 연속이 이어집니다.
+const chainWindow = 3.0;
+
+/// 등불 5개 연속마다 배율 +1, 최대 ×5.
+int multiplierFor(int chain) => math.min(5, 1 + chain ~/ 5);
+
+/// 장애물과의 틈이 이 값(px)보다 좁으면 '아슬아슬' 보너스.
+const grazeGap = 16.0;
+
+const boatRadius = 12.0;
+const whirlPull = 72.0, whirlCore = 22.0;
+
+enum Kind { rock, log, pillar, whirl }
+
 class Obstacle {
   Obstacle.rock(this.x, this.y, this.r, this.shape)
-      : log = false,
+      : kind = Kind.rock,
         w = 0,
         h = 0,
         vx = 0;
   Obstacle.log(this.x, this.y, this.w, this.h, this.vx)
-      : log = true,
+      : kind = Kind.log,
         r = 0,
         shape = const [];
+  Obstacle.pillar(this.x, this.y, this.w, this.h)
+      : kind = Kind.pillar,
+        r = 0,
+        vx = 0,
+        shape = const [];
+  Obstacle.whirl(this.x, this.y)
+      : kind = Kind.whirl,
+        r = whirlPull,
+        w = 0,
+        h = 0,
+        vx = 0,
+        shape = const [];
 
-  final bool log;
+  final Kind kind;
   double x, y, vx;
   final double r, w, h;
   final List<(double, double)> shape;
   bool gone = false;
+
+  /// 아슬아슬 판정: 배가 지나가는 동안 가장 가까웠던 틈(px)과 판정 여부.
+  double clear = double.infinity;
+  bool judged = false;
+
+  bool get isRect => kind == Kind.log || kind == Kind.pillar;
+}
+
+class Deck {
+  Deck(this.y, this.h);
+  double y;
+  final double h;
 }
 
 class Lantern {
   Lantern(this.x, this.y, this.p) : base = x;
-  double x, y, p;
-  final double base;
+  double x, y, p, base;
   bool done = false;
 }
 
@@ -77,16 +119,25 @@ class Streak {
   final double l, a, s;
 }
 
-class Reed {
-  Reed(this.y, this.o, this.h, this.n, this.c);
-  final double y, o, h, c;
-  final int n;
+/// 강둑 장식 하나(갈대, 대나무, 축제 등불). 화면 아래로 나가면 위에서 새 구간 모양으로 다시 나옵니다.
+class DecorItem {
+  DecorItem(this.y, this.o, this.h, this.n, this.c, this.style);
+  double y, o, h, c;
+  int n;
+  Decor style;
 }
 
 class Fly {
   Fly(this.x, this.y, this.p, this.v);
   double x, y, p;
   final double v;
+}
+
+/// 떠오르는 점수 글자.
+class Popup {
+  Popup(this.x, this.y, this.tp);
+  double x, y, life = 1;
+  final TextPainter tp;
 }
 
 class RiverGame extends FlameGame {
@@ -109,22 +160,38 @@ class RiverGame extends FlameGame {
   late Diff diff;
   String cause = 'rock';
   bool newBest = false;
-  int got = 0;
+
+  // 이번 판 기록
+  int got = 0, chain = 0, maxChain = 0, grazes = 0, bonus = 0;
+  double chainT = 0;
+  int get mult => multiplierFor(chain);
 
   double W = 0, H = 0, bank = 30;
   double boatX = 0, boatTx = 0, boatY = 0, tilt = 0;
-  double t = 0, speed = 90, dist = 0, spawnT = 0, lanT = 0, ripT = 0, flow = 0;
+  double t = 0, speed = 90, dist = 0, untilNext = 0, ripT = 0, flow = 0;
   double crashT = 0, shake = 0, inv = 0, flash = 0;
   int keyDir = 0;
+  String? lastPattern;
+
+  // 구간
+  int secIdx = 0;
+  Section get section => sections[secIdx % sections.length];
+  int get tier => math.min(secIdx, 2);
+  Section _fromSection = sections[0];
+  double secK = 1, bannerT = 0;
+  TextPainter? _banner;
 
   List<Obstacle> obs = [];
+  List<Deck> decks = [];
   List<Lantern> lans = [];
   List<Ripple> rips = [];
   List<Spark> sparks = [];
   List<Streak> streaks = [];
-  List<Reed> reedsL = [], reedsR = [];
+  List<DecorItem> decorL = [], decorR = [];
   List<Fly> flies = [];
-  Paint? water;
+  List<Popup> popups = [];
+  Paint? _water;
+  double _waterK = -1;
 
   @override
   Color backgroundColor() => const Color(0xFF0B2638);
@@ -141,29 +208,37 @@ class RiverGame extends FlameGame {
     H = h;
     bank = (W * .07).clamp(18, 54).toDouble();
     boatY = H * .74;
-    water = Paint()
-      ..shader = Gradient.linear(Offset.zero, Offset(0, H),
-          const [Color(0xFF0B2638), Color(0xFF0F3147), Color(0xFF0A2233)], const [0, .55, 1]);
+    _waterK = -1;
     streaks = [
       for (var i = 0; i < (W * H / 9000).round(); i++)
         Streak(rnd(bank, W - bank), rnd(0, H), rnd(14, 46), rnd(.05, .16), rnd(.8, 1.25))
     ];
-    List<Reed> mk() {
-      final a = <Reed>[];
-      for (var y = 0.0; y < H + 120; y += rnd(16, 30)) {
-        a.add(Reed(y, rnd(-6, 14), rnd(14, 30), 2 + _rng.nextInt(3), _rng.nextDouble()));
-      }
-      return a;
-    }
-
-    reedsL = mk();
-    reedsR = mk();
+    decorL = _fillDecor();
+    decorR = _fillDecor();
     flies = [
       for (var i = 0; i < 9; i++)
         Fly(_rng.nextBool() ? rnd(0, bank + 20) : rnd(W - bank - 20, W), rnd(0, H), rnd(0, 6), rnd(.3, .9))
     ];
     if (boatX == 0) boatX = W / 2;
     boatX = boatTx = boatX.clamp(bank + 22, W - bank - 22).toDouble();
+  }
+
+  List<DecorItem> _fillDecor() {
+    final a = <DecorItem>[];
+    for (var y = -60.0; y < H + 60; y += rnd(16, 30)) {
+      a.add(_rerollDecor(DecorItem(y, 0, 0, 0, 0, section.decor)));
+    }
+    return a;
+  }
+
+  DecorItem _rerollDecor(DecorItem d) {
+    d
+      ..o = rnd(-6, 14)
+      ..h = rnd(14, 30)
+      ..n = 2 + _rng.nextInt(3)
+      ..c = _rng.nextDouble()
+      ..style = section.decor;
+    return d;
   }
 
   // ---------- 조작 ----------
@@ -183,24 +258,26 @@ class RiverGame extends FlameGame {
 
   void start() {
     obs = [];
+    decks = [];
     lans = [];
     rips = [];
     sparks = [];
+    popups = [];
     t = 0;
     speed = diff.s0;
     dist = 0;
-    got = 0;
-    spawnT = .7;
-    lanT = 1.3;
-    crashT = 0;
-    shake = 0;
-    inv = 0;
-    flash = 0;
+    got = chain = maxChain = grazes = bonus = 0;
+    chainT = 0;
+    untilNext = 200;
+    crashT = shake = inv = flash = 0;
+    lastPattern = null;
     newBest = false;
     score.value = 0;
     lives.value = maxLives;
     boatX = boatTx = W / 2;
     tilt = 0;
+    dist = debugStartMeters.toDouble();
+    _enterSection(sectionIndexAt(dist), announce: false);
     phase.value = Phase.play;
     sfx.play('start.wav');
   }
@@ -219,48 +296,104 @@ class RiverGame extends FlameGame {
 
   void toMenu() => phase.value = Phase.menu;
 
-  // ---------- 생성 ----------
+  // ---------- 구간 ----------
 
-  void _spawnObstacle() {
-    final rw = W - bank * 2;
-    for (var tries = 0; tries < 6; tries++) {
-      if (_rng.nextDouble() < (t > 8 ? .38 : .2)) {
-        final w = rnd(rw * .28, rw * .5).clamp(60, math.max(60, rw - 96)).toDouble();
-        final x = rnd(bank, W - bank - w);
-        final vx = t > diff.logMove ? rnd(25, 55) * (_rng.nextBool() ? -1 : 1) : 0.0;
-        if (obs.every((p) => p.y > 40 || !p.log)) {
-          obs.add(Obstacle.log(x, -40, w, 20, vx));
-          return;
-        }
-      } else {
-        final r = rnd(14, (16 + t * diff.rockGrow).clamp(18, 28).toDouble());
-        final x = rnd(bank + r + 4, W - bank - r - 4);
-        final y = -r - 10;
-        final ok = obs.every((p) => p.y > 60 || p.log || math.sqrt(math.pow(p.x - x, 2) + math.pow(p.y - y, 2)) > p.r + r + 70);
-        if (ok) {
-          obs.add(Obstacle.rock(x, y, r, randomRockShape(rnd)));
-          return;
-        }
+  void _enterSection(int idx, {bool announce = true}) {
+    _fromSection = announce ? section : sections[idx % sections.length];
+    secIdx = idx;
+    secK = announce ? 0 : 1;
+    _waterK = -1;
+    if (!announce) {
+      bannerT = 0;
+      for (final d in [...decorL, ...decorR]) {
+        d.style = section.decor;
       }
+      return;
     }
+    bannerT = 2.6;
+    _banner = TextPainter(
+      text: TextSpan(
+        text: section.name,
+        style: const TextStyle(
+          fontFamily: 'Jua',
+          fontSize: 30,
+          color: Color(0xFFFFE2A8),
+          shadows: [Shadow(color: Color(0xCC000000), blurRadius: 8)],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    sfx.play('section.wav');
   }
 
-  void _spawnLantern() {
-    for (var i = 0; i < 6; i++) {
-      final x = rnd(bank + 20, W - bank - 20);
-      const y = -24.0;
-      final free = obs.every((o) =>
-          o.y > 70 ||
-          (o.log ? (x < o.x - 24 || x > o.x + o.w + 24) : _dist(o.x, o.y, x, y) > o.r + 34));
-      if (free) {
-        lans.add(Lantern(x, y, rnd(0, 6)));
-        return;
+  // ---------- 패턴 생성 ----------
+
+  /// 강폭 안 가로 위치(0~1)를 화면 x 좌표로 바꿉니다.
+  double laneX(double f) {
+    const margin = 24.0;
+    return bank + margin + f * (W - 2 * bank - 2 * margin);
+  }
+
+  Pattern _pickPattern() {
+    final pool = patterns.where((p) => p.tier <= tier && p.name != lastPattern).toList();
+    // 새 구간의 패턴이 더 자주 나오도록 가중치를 올립니다.
+    int weight(Pattern p) => p.weight * (p.tier == tier && tier > 0 ? 2 : 1);
+    var roll = _rng.nextInt(pool.fold(0, (s, p) => s + weight(p)));
+    for (final p in pool) {
+      roll -= weight(p);
+      if (roll < 0) return p;
+    }
+    return pool.last;
+  }
+
+  void spawnPattern(Pattern p, {bool? mirror}) {
+    final flip = mirror ?? _rng.nextBool();
+    final randomX = rnd(.15, .85);
+    final rw = W - 2 * bank;
+    for (final it in p.items) {
+      var f = it.x < 0 ? randomX : it.x;
+      if (flip) f = 1 - f;
+      final cx = laneX(f);
+      final y = -40 - it.dy;
+      switch (it.type) {
+        case ItemType.rock:
+          obs.add(Obstacle.rock(cx, y, it.size, randomRockShape(rnd)));
+        case ItemType.log:
+          final w = it.size * rw;
+          final x = (cx - w / 2).clamp(bank, W - bank - w).toDouble();
+          obs.add(Obstacle.log(x, y - 10, w, 20, flip ? -it.vx : it.vx));
+        case ItemType.lantern:
+          lans.add(Lantern(cx, y, rnd(0, 6)));
+        case ItemType.whirl:
+          obs.add(Obstacle.whirl(cx, y));
+        case ItemType.pillar:
+          obs.add(Obstacle.pillar(cx - 13, y - 6, 26, 46));
+        case ItemType.deck:
+          decks.add(Deck(y - 20, 40));
       }
     }
+    lastPattern = p.name;
+    final gap = math.max(105, 230 - t * 1.1) * diff.sp;
+    untilNext = p.length + gap;
   }
 
   double _dist(double ax, double ay, double bx, double by) =>
       math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+
+  /// 배(원)와 장애물 사이의 틈(px). 0보다 작으면 부딪힌 것입니다.
+  double gapTo(Obstacle o, double bx, double by) {
+    switch (o.kind) {
+      case Kind.rock:
+        return _dist(o.x, o.y, bx, by) - (o.r * .86 + boatRadius);
+      case Kind.whirl:
+        return _dist(o.x, o.y, bx, by) - whirlCore;
+      case Kind.log:
+      case Kind.pillar:
+        final qx = bx.clamp(o.x, o.x + o.w).toDouble();
+        final qy = by.clamp(o.y, o.y + o.h).toDouble();
+        return _dist(qx, qy, bx, by) - boatRadius;
+    }
+  }
 
   // ---------- 진행 ----------
 
@@ -273,22 +406,20 @@ class RiverGame extends FlameGame {
     final ph = phase.value;
     if (ph == Phase.play) {
       speed = math.min(diff.max, diff.s0 + t * diff.acc);
-      inv = math.max(0, inv - dt);
+      inv = debugGod ? 1 : math.max(0, inv - dt);
       if (keyDir != 0) boatTx = (boatTx + keyDir * 380 * dt).clamp(bank + 22, W - bank - 22).toDouble();
       final px = boatX;
       boatX += (boatTx - boatX) * math.min(1, dt * 13);
+      _whirlPull(dt);
+      boatX = boatX.clamp(bank + 14, W - bank - 14).toDouble();
       final target = ((boatX - px) / dt * .0012).clamp(-.32, .32);
       tilt += (target - tilt) * math.min(1, dt * 10);
       dist += speed * dt / 45;
-      spawnT -= dt;
-      if (spawnT <= 0) {
-        _spawnObstacle();
-        spawnT = math.max(diff.min, (1.05 - t * .013) * diff.sp) * rnd(.8, 1.2);
-      }
-      lanT -= dt;
-      if (lanT <= 0) {
-        _spawnLantern();
-        lanT = rnd(1.1, 2);
+      final idx = sectionIndexAt(dist);
+      if (idx != secIdx) _enterSection(idx);
+      if (chainT > 0) {
+        chainT -= dt;
+        if (chainT <= 0) chain = 0;
       }
       ripT -= dt;
       if (ripT <= 0) {
@@ -311,11 +442,25 @@ class RiverGame extends FlameGame {
 
     final v = speed * dt;
     flow += v;
+    if (ph == Phase.play) {
+      untilNext -= v;
+      if (untilNext <= 0) spawnPattern(_pickPattern());
+    }
+    secK = math.min(1, secK + dt / 2.5);
+    bannerT = math.max(0, bannerT - dt);
+
     for (final s in streaks) {
       s.y += v * s.s;
       if (s.y > H + 50) {
         s.y = -50;
         s.x = rnd(bank, W - bank);
+      }
+    }
+    for (final d in [...decorL, ...decorR]) {
+      d.y += v;
+      if (d.y > H + 60) {
+        d.y -= H + 120;
+        _rerollDecor(d);
       }
     }
     for (final r in rips) {
@@ -326,7 +471,7 @@ class RiverGame extends FlameGame {
     rips.removeWhere((r) => r.a <= 0);
     for (final o in obs) {
       o.y += v;
-      if (o.log && o.vx != 0) {
+      if (o.kind == Kind.log && o.vx != 0) {
         o.x += o.vx * dt;
         if (o.x < bank) {
           o.x = bank;
@@ -338,7 +483,11 @@ class RiverGame extends FlameGame {
         }
       }
     }
-    obs.removeWhere((o) => o.y > H + 60);
+    obs.removeWhere((o) => o.y > H + 90);
+    for (final d in decks) {
+      d.y += v;
+    }
+    decks.removeWhere((d) => d.y > H + 60);
     for (final l in lans) {
       l.y += v * .92;
       l.p += dt * 2;
@@ -352,6 +501,11 @@ class RiverGame extends FlameGame {
       s.life -= dt * 1.6;
     }
     sparks.removeWhere((s) => s.life <= 0);
+    for (final p in popups) {
+      p.y -= 34 * dt;
+      p.life -= dt * 1.1;
+    }
+    popups.removeWhere((p) => p.life <= 0);
     for (final f in flies) {
       f.p += dt * f.v * 2;
       f.y += math.sin(f.p * .7) * .3 - v * .15;
@@ -364,44 +518,108 @@ class RiverGame extends FlameGame {
     if (phase.value == Phase.play) _collide();
   }
 
+  /// 소용돌이가 배와 근처 등불을 가운데로 끌어당깁니다.
+  void _whirlPull(double dt) {
+    for (final o in obs) {
+      if (o.kind != Kind.whirl) continue;
+      final d = _dist(o.x, o.y, boatX, boatY);
+      if (d < whirlPull && d > 1) {
+        boatX += (o.x - boatX) / d * 420 * (1 - d / whirlPull) * dt;
+      }
+      for (final l in lans) {
+        final dl = _dist(o.x, o.y, l.x, l.y);
+        if (dl < whirlPull && dl > 1) l.base += (o.x - l.x) / dl * 70 * (1 - dl / whirlPull) * dt;
+      }
+    }
+  }
+
   void _collide() {
     final bx = boatX, by = boatY - 2;
-    const br = 12.0;
     for (final o in obs) {
-      bool hit;
-      if (o.log) {
-        final qx = bx.clamp(o.x, o.x + o.w).toDouble();
-        final qy = by.clamp(o.y, o.y + o.h).toDouble();
-        hit = _dist(qx, qy, bx, by) < br;
-      } else {
-        hit = _dist(o.x, o.y, bx, by) < o.r * .86 + br;
-      }
-      if (hit && inv <= 0) {
+      if (o.gone) continue;
+      final g = gapTo(o, bx, by);
+      if (g < 0 && inv <= 0) {
         o.gone = true;
-        _hitBoat(o.log ? 'log' : 'rock');
+        _hitBoat(switch (o.kind) {
+          Kind.log => 'log',
+          Kind.pillar => 'pillar',
+          Kind.whirl => 'whirl',
+          Kind.rock => 'rock',
+        });
         break;
+      }
+      if (o.kind == Kind.whirl) continue;
+      // 아슬아슬 판정: 배 옆을 지나는 동안 가장 좁았던 틈을 기억했다가, 다 지나가면 판정합니다.
+      final top = o.isRect ? o.y : o.y - o.r;
+      final bottom = o.isRect ? o.y + o.h : o.y + o.r;
+      if (bottom > by - 40 && top < by + 40) o.clear = math.min(o.clear, g);
+      if (!o.judged && top > by + 14) {
+        o.judged = true;
+        if (o.clear >= 0 && o.clear < grazeGap) _graze();
       }
     }
     obs.removeWhere((o) => o.gone);
     for (final l in lans) {
       if (!l.done && _dist(l.x, l.y, bx, by) < 28) {
         l.done = true;
-        sfx.play('coin${got % 8}.wav');
-        HapticFeedback.selectionClick();
-        got++;
-        for (var i = 0; i < 14; i++) {
-          final a = rnd(0, math.pi * 2), s = rnd(40, 140);
-          sparks.add(Spark(l.x, l.y, math.cos(a) * s, math.sin(a) * s - 40, 1, const Color(0xFFFFD27A)));
-        }
+        _collect(l);
       }
     }
     lans.removeWhere((l) => l.done);
-    score.value = dist.floor() + got * 10;
+    score.value = dist.floor() + bonus;
+  }
+
+  void _collect(Lantern l) {
+    final before = chainT > 0 ? mult : 1;
+    chain = chainT > 0 ? chain + 1 : 1;
+    chainT = chainWindow;
+    maxChain = math.max(maxChain, chain);
+    got++;
+    final pts = 10 * mult;
+    bonus += pts;
+    sfx.play('coin${(chain - 1) % 8}.wav');
+    HapticFeedback.selectionClick();
+    _popup(l.x, l.y - 18, '+$pts', const Color(0xFFFFD27A));
+    if (mult > before) {
+      _popup(boatX, boatY - 50, '연속 ×$mult', const Color(0xFFFFE2A8), size: 24);
+      sfx.play('combo.wav');
+    }
+    for (var i = 0; i < 14; i++) {
+      final a = rnd(0, math.pi * 2), s = rnd(40, 140);
+      sparks.add(Spark(l.x, l.y, math.cos(a) * s, math.sin(a) * s - 40, 1, const Color(0xFFFFD27A)));
+    }
+  }
+
+  void _graze() {
+    grazes++;
+    final pts = 5 * mult;
+    bonus += pts;
+    _popup(boatX, boatY - 40, '아슬아슬 +$pts', const Color(0xFFBFE6FF));
+    sfx.play('graze.wav', volume: .8);
+    HapticFeedback.lightImpact();
+  }
+
+  void _popup(double x, double y, String text, Color color, {double size = 18}) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          fontFamily: 'Jua',
+          fontSize: size,
+          color: color,
+          shadows: const [Shadow(color: Color(0xCC000000), blurRadius: 6)],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    popups.add(Popup(x, y, tp));
   }
 
   void _hitBoat(String kind) {
     lives.value--;
     flash = 1;
+    chain = 0;
+    chainT = 0;
     if (lives.value > 0) {
       inv = 1.8;
       shake = 7;
@@ -423,7 +641,9 @@ class RiverGame extends FlameGame {
 
   void _gameOver() {
     obs = [];
+    decks = [];
     lans = [];
+    popups = [];
     final s = score.value;
     newBest = s > best.value && s > 0;
     if (newBest) {
@@ -436,6 +656,19 @@ class RiverGame extends FlameGame {
 
   // ---------- 그리기 ----------
 
+  Color _mix(Color a, Color b) => Color.lerp(a, b, secK)!;
+
+  Paint _waterPaint() {
+    if (_water == null || _waterK != secK) {
+      final from = _fromSection.water, to = section.water;
+      _water = Paint()
+        ..shader = Gradient.linear(Offset.zero, Offset(0, H),
+            [for (var i = 0; i < 3; i++) Color.lerp(from[i], to[i], secK)!], const [0, .55, 1]);
+      _waterK = secK;
+    }
+    return _water!;
+  }
+
   @override
   void render(Canvas canvas) {
     final c = canvas;
@@ -443,7 +676,7 @@ class RiverGame extends FlameGame {
     c.save();
     c.clipRect(Rect.fromLTWH(0, 0, W, H));
     if (shake > 0) c.translate(rnd(-shake, shake), rnd(-shake, shake));
-    c.drawRect(Rect.fromLTWH(-10, -10, W + 20, H + 20), water!);
+    c.drawRect(Rect.fromLTWH(-10, -10, W + 20, H + 20), _waterPaint());
     drawMoonShimmer(c, W, H, t);
     final sp = Paint()
       ..strokeWidth = 1.6
@@ -460,7 +693,19 @@ class RiverGame extends FlameGame {
       c.drawOval(Rect.fromCenter(center: Offset(r.x, r.y), width: r.r * 3, height: r.r * 1.1), rp);
     }
     for (final o in obs) {
-      o.log ? drawLog(c, o.x, o.y, o.w, o.h) : drawRock(c, o.x, o.y, o.r, o.shape, t);
+      if (o.kind == Kind.whirl) drawWhirl(c, o.x, o.y, t);
+    }
+    for (final o in obs) {
+      switch (o.kind) {
+        case Kind.rock:
+          drawRock(c, o.x, o.y, o.r, o.shape, t);
+        case Kind.log:
+          drawLog(c, o.x, o.y, o.w, o.h);
+        case Kind.pillar:
+          drawPillar(c, o.x, o.y, o.w, o.h, t);
+        case Kind.whirl:
+          break;
+      }
     }
     for (final l in lans) {
       drawLantern(c, l.x, l.y, 1, t + l.p);
@@ -468,10 +713,14 @@ class RiverGame extends FlameGame {
     if (phase.value == Phase.crash) {
       drawBoat(c, boatX, boatY + crashT * 10, tilt + crashT * 1.4, math.max(0, 1 - crashT * .9), t);
     } else {
-      final blink = inv > 0 && (inv * 8).floor().isOdd;
+      final blink = !debugGod && inv > 0 && (inv * 8).floor().isOdd;
       drawBoat(c, boatX, boatY + math.sin(t * 3) * 1.5, tilt + math.sin(t * 2.2) * .03, blink ? .3 : 1, t);
     }
-    drawBanks(c, W, H, bank, flow, t, reedsL, reedsR);
+    for (final d in decks) {
+      drawDeck(c, W, d.y, d.h, t);
+    }
+    drawBanks(c, W, H, bank, flow, t, decorL, decorR, _mix(_fromSection.bank, section.bank),
+        _mix(_fromSection.shore, section.shore));
     for (final f in flies) {
       final a = (.35 + .35 * math.sin(f.p * 3)).clamp(0, 1).toDouble();
       drawGlow(c, f.x, f.y, 7, a);
@@ -482,7 +731,14 @@ class RiverGame extends FlameGame {
       kp.color = s.color.withValues(alpha: s.life.clamp(0, 1).toDouble());
       c.drawCircle(Offset(s.x, s.y), 2.4, kp);
     }
+    for (final p in popups) {
+      c.saveLayer(null, Paint()..color = rgba(0, 0, 0, p.life.clamp(0, 1).toDouble()));
+      p.tp.paint(c, Offset(p.x - p.tp.width / 2, p.y - p.tp.height / 2));
+      c.restore();
+    }
     c.restore();
+    _drawBanner(c);
+    if (phase.value == Phase.play && chain >= 2) drawChainBadge(c, W, chain, mult, chainT / chainWindow);
     if (flash > 0) {
       c.drawRect(
           Rect.fromLTWH(0, 0, W, H),
@@ -491,5 +747,19 @@ class RiverGame extends FlameGame {
                 [const Color(0x00E5432F), rgba(229, 67, 47, .55 * flash)], const [.4, 1]));
     }
     super.render(c);
+  }
+
+  void _drawBanner(Canvas c) {
+    final tp = _banner;
+    if (tp == null || bannerT <= 0) return;
+    final shown = 2.6 - bannerT;
+    final a = (shown < .4 ? shown / .4 : (bannerT < .6 ? bannerT / .6 : 1.0)).clamp(0, 1).toDouble();
+    c.saveLayer(null, Paint()..color = rgba(0, 0, 0, a));
+    final y = H * .2 - (1 - a) * 10;
+    final r = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(W / 2, y), width: tp.width + 44, height: tp.height + 20), const Radius.circular(16));
+    c.drawRRect(r, Paint()..color = const Color(0x9906121B));
+    tp.paint(c, Offset(W / 2 - tp.width / 2, y - tp.height / 2));
+    c.restore();
   }
 }

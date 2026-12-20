@@ -267,7 +267,8 @@ class _GameScreenState extends State<GameScreen> {
           style: TextStyle(fontSize: 16, color: soft), textAlign: TextAlign.center),
       const SizedBox(height: 16),
       rule(const _RockIcon(), '바위·통나무 피하기 · 배 3척'),
-      rule(const _LanternIcon(), '등불을 모으면 +10점'),
+      rule(const _LanternIcon(), '등불을 연달아 모으면 ×2, ×3'),
+      rule(const _GrazeIcon(), '아슬아슬 스쳐 지나면 보너스'),
       const SizedBox(height: 12),
       const Text('난이도', style: TextStyle(fontSize: 14, color: muted)),
       const SizedBox(height: 6),
@@ -278,7 +279,19 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   Widget _overCard() {
-    final title = game.cause == 'log' ? '통나무에 걸렸어요' : '바위에 부딪혔어요';
+    final title = switch (game.cause) {
+      'log' => '통나무에 걸렸어요',
+      'pillar' => '기둥에 부딪혔어요',
+      'whirl' => '소용돌이에 빠졌어요',
+      _ => '바위에 부딪혔어요',
+    };
+    Widget stat(String label, String value) => Expanded(
+          child: Column(children: [
+            Text(value, style: jua(22, ink)),
+            const SizedBox(height: 2),
+            Text(label, style: const TextStyle(fontSize: 13, color: muted)),
+          ]),
+        );
     return _card([
       Text(title, style: jua(32, cream), textAlign: TextAlign.center),
       const SizedBox(height: 10),
@@ -287,11 +300,24 @@ class _GameScreenState extends State<GameScreen> {
           textAlign: TextAlign.center),
       const SizedBox(height: 8),
       Text(
-        game.newBest ? '새 최고 기록이에요!' : '${game.diff.name} 최고 기록 ${game.best.value} · 등불 ${game.got}개',
+        game.newBest ? '새 최고 기록이에요!' : '${game.diff.name} 최고 기록 ${game.best.value}',
         style: TextStyle(
             fontSize: 16, color: game.newBest ? cream : soft, fontWeight: game.newBest ? FontWeight.w700 : FontWeight.w400),
         textAlign: TextAlign.center,
       ),
+      const SizedBox(height: 14),
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [
+          stat('등불', '${game.got}'),
+          stat('최대 연속', '${game.maxChain}'),
+          stat('아슬아슬', '${game.grazes}'),
+        ]),
+      ),
+      const SizedBox(height: 8),
+      Text('${game.section.name}까지 · ${game.dist.floor()}m',
+          style: const TextStyle(fontSize: 14, color: muted), textAlign: TextAlign.center),
       const SizedBox(height: 16),
       _GoButton('다시 하기', _start, autofocus: true),
       const SizedBox(height: 12),
@@ -442,6 +468,30 @@ class _RockIcon extends CustomPainter {
   void paint(Canvas c, Size s) {
     c.drawRect(Offset.zero & s, Paint()..color = const Color(0xFF0F3147));
     drawRock(c, 18, 19, 11, _iconRock, 0, foam: false);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+class _GrazeIcon extends CustomPainter {
+  const _GrazeIcon();
+
+  @override
+  void paint(Canvas c, Size s) {
+    c.drawRect(Offset.zero & s, Paint()..color = const Color(0xFF0F3147));
+    drawRock(c, 11, 20, 8, _iconRock, 0, foam: false);
+    c.save();
+    c.translate(15, 13);
+    c.scale(.7);
+    const _MiniBoat().paint(c, const Size(26, 20));
+    c.restore();
+    final wind = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xAABFE6FF);
+    c.drawArc(const Rect.fromLTWH(13, 22, 12, 8), .2, 2.2, false, wind);
   }
 
   @override

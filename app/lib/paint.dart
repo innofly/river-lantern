@@ -2,7 +2,10 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'game.dart' show Reed;
+import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle;
+
+import 'game.dart' show DecorItem;
+import 'level.dart' show Decor;
 
 Color rgba(int r, int g, int b, double a) => Color.fromRGBO(r, g, b, a.clamp(0, 1).toDouble());
 
@@ -156,7 +159,8 @@ void drawMoonShimmer(Canvas c, double w, double h, double t) {
   }
 }
 
-void drawBanks(Canvas c, double w, double h, double bank, double flow, double t, List<Reed> reedsL, List<Reed> reedsR) {
+void drawBanks(Canvas c, double w, double h, double bank, double flow, double t, List<DecorItem> decorL,
+    List<DecorItem> decorR, Color bankColor, Color shoreColor) {
   void side(int dir) {
     double edge(double y) {
       final p = y - flow;
@@ -175,38 +179,189 @@ void drawBanks(Canvas c, double w, double h, double bank, double flow, double t,
     land
       ..lineTo(dir < 0 ? 0 : w, h + 20)
       ..close();
-    c.drawPath(land, Paint()..color = const Color(0xFF0C1D17));
+    c.drawPath(land, Paint()..color = bankColor);
     c.drawPath(
         shore,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
-          ..color = rgba(150, 190, 170, .22));
+          ..color = shoreColor);
 
-    final reeds = dir < 0 ? reedsL : reedsR;
-    final period = h + 120;
-    final rp = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    final head = Paint()..color = const Color(0xFF5B4330);
-    for (final r in reeds) {
-      final yy = ((r.y + flow) % period) - 60;
-      final base = dir < 0 ? bank - 6 - r.o * .5 : w - bank + 6 + r.o * .5;
-      rp.color = r.c < .5 ? const Color(0xFF1F3B2C) : const Color(0xFF2B4A35);
-      for (var k = 0; k < r.n; k++) {
-        final sw = math.sin(t * 1.6 + r.y + k) * 3;
-        final path = Path()
-          ..moveTo(base + k * 3 * -dir, yy)
-          ..quadraticBezierTo(base + k * 3 * -dir + sw * .5, yy - r.h * .5, base + k * 4 * -dir + sw, yy - r.h);
-        c.drawPath(path, rp);
-      }
-      if (r.c > .8) {
-        c.drawOval(Rect.fromCenter(center: Offset(base + math.sin(r.y) * 2, yy - r.h), width: 3.6, height: 8), head);
+    for (final d in dir < 0 ? decorL : decorR) {
+      final base = dir < 0 ? bank - 6 - d.o * .5 : w - bank + 6 + d.o * .5;
+      switch (d.style) {
+        case Decor.reeds:
+          _reeds(c, d, base, dir, t);
+        case Decor.bamboo:
+          _bamboo(c, d, base, dir, t);
+        case Decor.festival:
+          _festival(c, d, base, dir, t, bank);
       }
     }
   }
 
   side(-1);
   side(1);
+}
+
+void _reeds(Canvas c, DecorItem r, double base, int dir, double t) {
+  final rp = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2
+    ..strokeCap = StrokeCap.round
+    ..color = r.c < .5 ? const Color(0xFF1F3B2C) : const Color(0xFF2B4A35);
+  for (var k = 0; k < r.n; k++) {
+    final sw = math.sin(t * 1.6 + r.y * .1 + k) * 3;
+    final path = Path()
+      ..moveTo(base + k * 3 * -dir, r.y)
+      ..quadraticBezierTo(base + k * 3 * -dir + sw * .5, r.y - r.h * .5, base + k * 4 * -dir + sw, r.y - r.h);
+    c.drawPath(path, rp);
+  }
+  if (r.c > .8) {
+    c.drawOval(Rect.fromCenter(center: Offset(base + math.sin(r.o) * 2, r.y - r.h), width: 3.6, height: 8),
+        Paint()..color = const Color(0xFF5B4330));
+  }
+}
+
+/// 대나무: 강 쪽으로 살짝 기운 굵은 줄기에 마디와 잎.
+void _bamboo(Canvas c, DecorItem d, double base, int dir, double t) {
+  if (d.c < .35) return; // 대나무는 듬성듬성
+  final sway = math.sin(t * 1.2 + d.o) * 2;
+  final len = d.h * 1.6;
+  final top = Offset(base + (-dir) * 8 + sway, d.y - len);
+  final stalk = Paint()
+    ..strokeWidth = 4
+    ..strokeCap = StrokeCap.round
+    ..color = d.c < .7 ? const Color(0xFF2F5A3A) : const Color(0xFF3E6B45);
+  c.drawLine(Offset(base, d.y), top, stalk);
+  final node = Paint()
+    ..strokeWidth = 2
+    ..color = const Color(0xFF5C8A5A);
+  for (var k = 1; k < 3; k++) {
+    final p = Offset.lerp(Offset(base, d.y), top, k / 3)!;
+    c.drawLine(p.translate(-2.5, 0), p.translate(2.5, 0), node);
+  }
+  final leaf = Paint()..color = const Color(0xFF4E7F4C);
+  for (var k = 0; k < d.n; k++) {
+    c.save();
+    c.translate(top.dx, top.dy + k * 5);
+    c.rotate((-dir) * (.5 + k * .35) + sway * .05);
+    c.drawOval(const Rect.fromLTWH(0, -2, 13, 4), leaf);
+    c.restore();
+  }
+}
+
+/// 마을 축제: 강둑의 작은 집 불빛과 장대에 매단 등.
+void _festival(Canvas c, DecorItem d, double base, int dir, double t, double bank) {
+  if (d.c < .3) {
+    // 집: 지붕과 불 켜진 창문
+    final x = dir < 0 ? 4 + d.o * .4 : base + 4 - d.o * .4;
+    final house = Rect.fromLTWH(x, d.y - 14, math.min(18, bank - 8), 12);
+    c.drawRect(house, Paint()..color = const Color(0xFF2A1E16));
+    c.drawPath(
+        Path()
+          ..moveTo(house.left - 2, house.top)
+          ..lineTo(house.center.dx, house.top - 7)
+          ..lineTo(house.right + 2, house.top)
+          ..close(),
+        Paint()..color = const Color(0xFF3A2A1E));
+    c.drawRect(Rect.fromCenter(center: house.center.translate(0, 1), width: 4, height: 4),
+        Paint()..color = const Color(0xFFFFC65E));
+    return;
+  }
+  if (d.c > .72) return;
+  // 장대 등
+  final pole = Paint()
+    ..strokeWidth = 1.6
+    ..color = const Color(0xFF4A3526);
+  final topY = d.y - d.h;
+  c.drawLine(Offset(base, d.y), Offset(base, topY), pole);
+  const colors = [Color(0xFFE5432F), Color(0xFFFFB84D), Color(0xFFFFD27A)];
+  final col = colors[(d.o.abs() * 10).floor() % 3];
+  final glowA = .55 + .2 * math.sin(t * 2 + d.o);
+  drawGlow(c, base, topY + 6, 16, glowA);
+  c.drawOval(Rect.fromCenter(center: Offset(base, topY + 6), width: 8, height: 9), Paint()..color = col);
+}
+
+/// 소용돌이: 가운데가 어둡고 물결이 빙글빙글 도는 원.
+void drawWhirl(Canvas c, double x, double y, double t) {
+  c.drawCircle(
+      Offset(x, y),
+      58,
+      Paint()
+        ..shader = Gradient.radial(Offset(x, y), 58,
+            [const Color(0xFF041019), const Color(0xAA06202E), const Color(0x0006202E)], const [0, .45, 1]));
+  final p = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round;
+  for (var i = 0; i < 4; i++) {
+    final r = 14.0 + i * 11;
+    final a0 = -t * (3.2 - i * .5) + i * 1.7;
+    p
+      ..strokeWidth = 2.2 - i * .3
+      ..color = rgba(200, 232, 255, .5 - i * .09);
+    c.drawArc(Rect.fromCircle(center: Offset(x, y), radius: r), a0, 2.4, false, p);
+    c.drawArc(Rect.fromCircle(center: Offset(x, y), radius: r), a0 + math.pi, 1.6, false, p);
+  }
+  c.drawCircle(Offset(x, y), 7, Paint()..color = const Color(0xFF020A10));
+}
+
+/// 다리 기둥: 물 위로 보이는 돌기둥과 물살.
+void drawPillar(Canvas c, double x, double y, double w, double h, double t) {
+  c.drawRect(Rect.fromLTWH(x + 4, y + 6, w, h), Paint()..color = rgba(0, 0, 0, .3));
+  c.drawRect(Rect.fromLTWH(x, y, w, h), Paint()..color = const Color(0xFF4F4D57));
+  c.drawRect(Rect.fromLTWH(x, y, w * .45, h), Paint()..color = const Color(0xFF6B6974));
+  final line = Paint()
+    ..strokeWidth = 1
+    ..color = const Color(0xFF3B3A42);
+  for (var k = 1; k < 4; k++) {
+    c.drawLine(Offset(x, y + h * k / 4), Offset(x + w, y + h * k / 4), line);
+  }
+  final foam = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2
+    ..strokeCap = StrokeCap.round
+    ..color = rgba(220, 240, 255, .4);
+  c.drawLine(Offset(x - 3, y - 3 + math.sin(t * 6 + x) * 1), Offset(x + w + 3, y - 3), foam);
+}
+
+/// 돌다리 상판. 배가 그 아래로 지나갑니다.
+void drawDeck(Canvas c, double w, double y, double h, double t) {
+  c.drawRect(Rect.fromLTWH(0, y + h, w, 10), Paint()..color = rgba(0, 0, 0, .28));
+  c.drawRect(Rect.fromLTWH(0, y, w, h), Paint()..color = const Color(0xF0605E69));
+  c.drawRect(Rect.fromLTWH(0, y, w, 6), Paint()..color = const Color(0xFF85838F));
+  c.drawRect(Rect.fromLTWH(0, y + h - 5, w, 5), Paint()..color = const Color(0xFF45434C));
+  // 난간 기둥과 매달린 등
+  final post = Paint()..color = const Color(0xFF8E8C98);
+  const colors = [Color(0xFFE5432F), Color(0xFFFFB84D)];
+  var i = 0;
+  for (var x = 14.0; x < w; x += 34, i++) {
+    c.drawRect(Rect.fromLTWH(x - 2, y + 2, 4, 8), post);
+    if (i.isOdd) {
+      drawGlow(c, x + 17, y + h * .6, 14, .5 + .15 * math.sin(t * 2 + x));
+      c.drawOval(Rect.fromCenter(center: Offset(x + 17, y + h * .6), width: 8, height: 9),
+          Paint()..color = colors[(i ~/ 2) % 2]);
+    }
+  }
+}
+
+/// 연속 수집 배지: 오른쪽 위에 "연속 7 · 점수 ×2"와 남은 시간 막대.
+void drawChainBadge(Canvas c, double w, int chain, int mult, double left) {
+  final big = TextPainter(
+    text: TextSpan(text: '연속 $chain', style: const TextStyle(fontFamily: 'Jua', fontSize: 20, color: Color(0xFFFFB84D))),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final small = TextPainter(
+    text: TextSpan(
+        text: mult > 1 ? '점수 ×$mult' : '5개면 ×2',
+        style: const TextStyle(fontFamily: 'Jua', fontSize: 13, color: Color(0xFFCFDBE3))),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final bw = math.max(big.width, small.width) + 20;
+  final box = Rect.fromLTWH(w - 12 - bw, 10, bw, big.height + small.height + 16);
+  c.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(12)), Paint()..color = const Color(0xB306121B));
+  big.paint(c, Offset(box.center.dx - big.width / 2, box.top + 5));
+  small.paint(c, Offset(box.center.dx - small.width / 2, box.top + 5 + big.height));
+  final bar = Rect.fromLTWH(box.left + 8, box.bottom - 6, (bw - 16) * left.clamp(0, 1), 3);
+  c.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(2)), Paint()..color = const Color(0xFFFFB84D));
 }
