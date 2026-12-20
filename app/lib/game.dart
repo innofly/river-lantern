@@ -35,6 +35,10 @@ const diffs = <String, Diff>{
 
 const maxLives = 3;
 
+/// 강폭의 최대값(px). 폴드를 펼친 화면이나 태블릿에서 강이 너무 넓어져 게임이 쉬워지지 않도록,
+/// 남는 폭은 강둑으로 채웁니다.
+const maxRiver = 460.0;
+
 /// 개발용 옵션. 일반 빌드에서는 0과 false라 아무 영향이 없습니다.
 /// 예: flutter build web --dart-define=START_M=640 --dart-define=GOD=true
 const debugStartMeters = int.fromEnvironment('START_M');
@@ -206,7 +210,7 @@ class RiverGame extends FlameGame {
     if (w <= 0 || h <= 0) return;
     W = w;
     H = h;
-    bank = (W * .07).clamp(18, 54).toDouble();
+    bank = math.max((W * .07).clamp(18, 54).toDouble(), (W - maxRiver) / 2);
     boatY = H * .74;
     _waterK = -1;
     streaks = [
@@ -677,7 +681,7 @@ class RiverGame extends FlameGame {
     c.clipRect(Rect.fromLTWH(0, 0, W, H));
     if (shake > 0) c.translate(rnd(-shake, shake), rnd(-shake, shake));
     c.drawRect(Rect.fromLTWH(-10, -10, W + 20, H + 20), _waterPaint());
-    drawMoonShimmer(c, W, H, t);
+    drawMoonShimmer(c, W, H, t, bank);
     final sp = Paint()
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;

@@ -20,6 +20,8 @@ TextStyle jua(double size, [Color color = ink]) => TextStyle(fontFamily: 'Jua', 
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // 세로 화면 고정. 가로로 돌리면 앞을 내다볼 거리가 너무 짧아집니다.
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   final store = await Store.open();
   runApp(RiverApp(store: store));
 }
@@ -38,6 +40,8 @@ class RiverApp extends StatelessWidget {
         fontFamily: 'GowunDodum',
         scaffoldBackgroundColor: deep,
       ),
+      // 시스템 글자 크기를 크게 해도 점수판이 넘치지 않도록 1.3배까지만 키웁니다.
+      builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child!),
       home: GameScreen(store: store),
     );
   }
@@ -100,8 +104,37 @@ class _GameScreenState extends State<GameScreen> {
     return left || right ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
+  /// Android 뒤로 가기: 플레이 중이면 일시정지, 일시정지 중이면 메뉴로, 메뉴에서는 앱 종료.
+  void _onBack(bool didPop, Object? _) {
+    if (didPop) return;
+    switch (game.phase.value) {
+      case Phase.play:
+        game.pause();
+      case Phase.pause:
+        game.toMenu();
+      default:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: game.phase,
+      builder: (_, p, child) => PopScope(
+        canPop: p == Phase.menu || p == Phase.over,
+        onPopInvokedWithResult: _onBack,
+        child: child!,
+      ),
+      // 어두운 배경이라 상태바 아이콘(시계, 배터리)을 밝게 표시합니다.
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: _scaffold(),
+      ),
+    );
+  }
+
+  Widget _scaffold() {
     return Scaffold(
       body: Focus(
         autofocus: true,
@@ -148,10 +181,20 @@ class _GameScreenState extends State<GameScreen> {
       color: deep,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Row(children: [
-        Expanded(child: Text('강물 등불', style: jua(24, cream), overflow: TextOverflow.ellipsis)),
-        stat('점수', game.score, glow),
-        const SizedBox(width: 12),
-        stat('최고', game.best, ink),
+        Expanded(flex: 5, child: Text('강물 등불', style: jua(24, cream), overflow: TextOverflow.ellipsis)),
+        // 점수가 길어지면 좁은 화면에서는 숫자를 줄여 맞춥니다.
+        Expanded(
+          flex: 6,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              stat('점수', game.score, glow),
+              const SizedBox(width: 12),
+              stat('최고', game.best, ink),
+            ]),
+          ),
+        ),
         const SizedBox(width: 10),
         ValueListenableBuilder(
           valueListenable: _mute,
@@ -256,19 +299,19 @@ class _GameScreenState extends State<GameScreen> {
           child: Row(children: [
             ClipRRect(borderRadius: BorderRadius.circular(6), child: CustomPaint(size: const Size(36, 36), painter: icon)),
             const SizedBox(width: 12),
-            Expanded(child: Text(text, style: const TextStyle(fontSize: 16, color: soft))),
+            Expanded(child: Text(text, style: const TextStyle(fontSize: 15, color: soft))),
           ]),
         );
 
     return _card([
       Text('강물 등불', style: jua(44, cream), textAlign: TextAlign.center),
       const SizedBox(height: 12),
-      const Text('화면을 손가락으로 좌우로 끌어 종이배를 움직이세요.',
+      const Text('화면을 좌우로 끌어\n종이배를 움직이세요.',
           style: TextStyle(fontSize: 16, color: soft), textAlign: TextAlign.center),
       const SizedBox(height: 16),
       rule(const _RockIcon(), '바위·통나무 피하기 · 배 3척'),
-      rule(const _LanternIcon(), '등불을 연달아 모으면 ×2, ×3'),
-      rule(const _GrazeIcon(), '아슬아슬 스쳐 지나면 보너스'),
+      rule(const _LanternIcon(), '등불 연속 수집 ×2, ×3'),
+      rule(const _GrazeIcon(), '아슬아슬 스치면 보너스'),
       const SizedBox(height: 12),
       const Text('난이도', style: TextStyle(fontSize: 14, color: muted)),
       const SizedBox(height: 6),
@@ -295,9 +338,12 @@ class _GameScreenState extends State<GameScreen> {
     return _card([
       Text(title, style: jua(32, cream), textAlign: TextAlign.center),
       const SizedBox(height: 10),
-      Text('${game.score.value}',
-          style: jua(56, glow).copyWith(height: 1, fontFeatures: const [FontFeature.tabularFigures()]),
-          textAlign: TextAlign.center),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('${game.score.value}',
+            style: jua(56, glow).copyWith(height: 1, fontFeatures: const [FontFeature.tabularFigures()]),
+            textAlign: TextAlign.center),
+      ),
       const SizedBox(height: 8),
       Text(
         game.newBest ? '새 최고 기록이에요!' : '${game.diff.name} 최고 기록 ${game.best.value}',

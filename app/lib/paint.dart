@@ -147,8 +147,8 @@ void drawBoat(Canvas c, double x, double y, double tilt, double alpha, double t)
   c.restore();
 }
 
-void drawMoonShimmer(Canvas c, double w, double h, double t) {
-  final mx = w * .62;
+void drawMoonShimmer(Canvas c, double w, double h, double t, double bank) {
+  final mx = bank + (w - 2 * bank) * .62;
   final p = Paint();
   for (var i = 0; i < 14; i++) {
     final y = h * .06 + i * h * .035;
@@ -187,16 +187,23 @@ void drawBanks(Canvas c, double w, double h, double bank, double flow, double t,
           ..strokeWidth = 2
           ..color = shoreColor);
 
-    for (final d in dir < 0 ? decorL : decorR) {
-      final base = dir < 0 ? bank - 6 - d.o * .5 : w - bank + 6 + d.o * .5;
-      switch (d.style) {
-        case Decor.reeds:
-          _reeds(c, d, base, dir, t);
-        case Decor.bamboo:
-          _bamboo(c, d, base, dir, t);
-        case Decor.festival:
-          _festival(c, d, base, dir, t, bank);
+    // 강둑이 넓은 화면(폴드 펼침, 태블릿)에서는 장식을 바깥쪽으로 몇 줄 더 그립니다.
+    final rows = bank > 80 ? math.min(4, 1 + ((bank - 40) ~/ 40)) : 1;
+    for (var row = 0; row < rows; row++) {
+      c.save();
+      if (row > 0) c.translate(-dir * row * 38.0, row * 13.0);
+      for (final d in dir < 0 ? decorL : decorR) {
+        final base = dir < 0 ? bank - 6 - d.o * .5 : w - bank + 6 + d.o * .5;
+        switch (d.style) {
+          case Decor.reeds:
+            _reeds(c, d, base, dir, t);
+          case Decor.bamboo:
+            _bamboo(c, d, base, dir, t);
+          case Decor.festival:
+            _festival(c, d, base, dir, t, bank);
+        }
       }
+      c.restore();
     }
   }
 
