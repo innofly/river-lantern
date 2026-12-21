@@ -153,4 +153,19 @@ for i, f in enumerate([523, 659, 784, 1047, 1319]):
 tone(s, 1568, 0.8, 'sine', 0.06, 0.4)
 tone(s, 2093, 0.6, 'sine', 0.035, 0.48)
 save('levelup.wav', s)
+
+# 뱃고동: 낮고 둥근 소리가 짧게 두 번("뿌뿌")
+s = buf(1.1)
+for when in (0.0, 0.42):
+    tone(s, 147, 0.32, 'triangle', 0.22, when)
+    tone(s, 294, 0.32, 'sine', 0.08, when)
+    tone(s, 220, 0.3, 'sine', 0.05, when + 0.01)
+save('horn.wav', lowpass(s, 1200))
+
+# 별이 창문에 닿음: 맑게 반짝이며 올라가는 네 음
+s = buf(1.2)
+for i, f in enumerate([1047, 1319, 1568, 2093]):
+    tone(s, f, 0.5, 'sine', 0.07, i * 0.07)
+tone(s, 2637, 0.7, 'sine', 0.03, 0.3)
+save('star.wav', s)
 print('done')

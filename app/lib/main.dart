@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'art.dart';
 import 'game.dart';
+import 'letters.dart';
 import 'paint.dart';
 import 'progress.dart';
 import 'sound.dart';
@@ -73,6 +74,9 @@ class _GameScreenState extends State<GameScreen> {
   late final AppLifecycleListener _life;
   final _mute = ValueNotifier(false);
 
+  /// 펼쳐 놓은 편지(편지 또는 답장). null이면 닫힘.
+  final _paper = ValueNotifier<_Paper?>(null);
+
   @override
   void initState() {
     super.initState();
@@ -87,9 +91,26 @@ class _GameScreenState extends State<GameScreen> {
     super.dispose();
   }
 
+  /// 출발. 편지를 완성한 뒤 첫 출발이면 먼저 답장을 펼칩니다.
   void _start() {
     sfx.init();
+    if (game.replyPending) {
+      _paper.value = _Paper.reply;
+      return;
+    }
+    _paper.value = null;
     game.start();
+  }
+
+  void _closePaper() {
+    if (_paper.value == _Paper.reply) game.readReply();
+    _paper.value = null;
+  }
+
+  /// 답장을 읽고 출발합니다.
+  void _departAfterReply() {
+    game.readReply();
+    _start();
   }
 
   void _toggleMute() {
@@ -119,6 +140,7 @@ class _GameScreenState extends State<GameScreen> {
   /// Android 뒤로 가기: 플레이 중이면 일시정지, 일시정지 중이면 메뉴로, 메뉴에서는 앱 종료.
   void _onBack(bool didPop, Object? _) {
     if (didPop) return;
+    if (_paper.value != null) return _closePaper();
     switch (game.phase.value) {
       case Phase.play:
         game.pause();
@@ -131,10 +153,10 @@ class _GameScreenState extends State<GameScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: game.phase,
-      builder: (_, p, child) => PopScope(
-        canPop: p == Phase.menu || p == Phase.over,
+    return ListenableBuilder(
+      listenable: Listenable.merge([game.phase, _paper]),
+      builder: (_, child) => PopScope(
+        canPop: _paper.value == null && (game.phase.value == Phase.menu || game.phase.value == Phase.over),
         onPopInvokedWithResult: _onBack,
         child: child!,
       ),
@@ -166,7 +188,11 @@ class _GameScreenState extends State<GameScreen> {
                     child: ClipRect(child: GameWidget(game: game)),
                   ),
                 ),
-                Positioned(top: 10, left: 12, child: _lives()),
+                Positioned(
+                  top: 10,
+                  left: 12,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [_lives(), _starHud()]),
+                ),
                 Positioned.fill(child: _overlay()),
               ]),
             ),
@@ -307,11 +333,44 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
+  /// 첫 편지 진행 표시: 남은 배 옆의 별. 등불 하나마다 꼭짓점 하나가 켜집니다.
+  /// 편지를 채우는 중에 시작한 판에서만 보이고, 완성한 판에서는 끝까지 다 켜진 채로 남습니다.
+  Widget _starHud() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([game.phase, game.stars]),
+      builder: (_, _) {
+        final p = game.phase.value;
+        if (p == Phase.menu || p == Phase.over || game.starsAtStart >= firstLetter.goal) return const SizedBox.shrink();
+        final n = game.stars.value;
+        return Semantics(
+          label: '편지 별 ${firstLetter.goal}개 중 $n개',
+          excludeSemantics: true,
+          child: Container(
+            margin: const EdgeInsets.only(left: 8),
+            padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
+            decoration: BoxDecoration(color: const Color(0xB306121B), borderRadius: BorderRadius.circular(12)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: n.toDouble()),
+                duration: const Duration(milliseconds: 350),
+                builder: (_, v, _) => CustomPaint(size: const Size(28, 28), painter: _StarProgress(v, firstLetter.goal)),
+              ),
+              const SizedBox(width: 4),
+              Text('$n/${firstLetter.goal}', style: jua(16, n >= firstLetter.goal ? glow : cream)),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _overlay() {
-    return ValueListenableBuilder(
-      valueListenable: game.phase,
-      builder: (_, p, _) {
-        final card = switch (p) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([game.phase, _paper]),
+      builder: (_, _) {
+        final p = game.phase.value;
+        final paper = _paper.value;
+        final card = paper != null ? _paperCard(paper) : switch (p) {
           Phase.menu => _menuCard(),
           Phase.pause => _card([
               Text('잠시 멈춤', style: jua(44, cream), textAlign: TextAlign.center),
@@ -371,12 +430,15 @@ class _GameScreenState extends State<GameScreen> {
       const SizedBox(height: 12),
       const Text('화면을 좌우로 끌어\n종이배를 움직이세요.',
           style: TextStyle(fontSize: 16, color: soft), textAlign: TextAlign.center),
-      const SizedBox(height: 16),
+      const SizedBox(height: 14),
+      _LetterChip(game: game, onOpen: () => _paper.value = game.replyPending ? _Paper.reply : _Paper.letter),
+      const SizedBox(height: 8),
       rule(const _RockIcon(), '바위·통나무 피하기 · 배 3척'),
       rule(const _LanternIcon(), '등불 연속 수집 ×2, ×3'),
       rule(const _GrazeIcon(), '아슬아슬 스치면 보너스'),
       const SizedBox(height: 4),
       _LevelPanel(game: game, art: art),
+      if (game.store.replySeen) _DecoToggle(game: game),
       const SizedBox(height: 12),
       const Text('난이도', style: TextStyle(fontSize: 14, color: muted)),
       const SizedBox(height: 6),
@@ -429,6 +491,10 @@ class _GameScreenState extends State<GameScreen> {
       const SizedBox(height: 8),
       Text('${game.section.name}까지 · ${game.dist.floor()}m',
           style: const TextStyle(fontSize: 14, color: muted), textAlign: TextAlign.center),
+      if (game.starsAtStart < firstLetter.goal) ...[
+        const SizedBox(height: 12),
+        _LetterResult(game: game),
+      ],
       if (game.reward case final r?) ...[
         const SizedBox(height: 12),
         _RewardPanel(key: ObjectKey(r), reward: r, art: art, look: game.look.value),
@@ -704,11 +770,18 @@ class _ThemedPanel extends StatelessWidget {
 /// 레벨별 종이배 그림(발광, 물결, 배를 겹친 것). [width]는 배 폭이고, 그림 전체는 그 2배 폭입니다.
 /// 그림을 아직 읽지 않았거나 그림이 없으면 작은 기본 배를 그립니다.
 class _BoatBadge extends StatelessWidget {
-  const _BoatBadge({required this.art, required this.look, required this.tier, this.width = 40});
+  const _BoatBadge(
+      {required this.art, required this.look, required this.tier, this.width = 40, this.star = false, this.glow = true});
   final Art? art;
   final int look;
   final int tier;
   final double width;
+
+  /// 별 편지호 장식을 달고 그립니다.
+  final bool star;
+
+  /// 발광 층을 그립니다. 밝은 종이 위에서는 뿌옇게 보여 끕니다.
+  final bool glow;
 
   @override
   Widget build(BuildContext context) {
@@ -726,16 +799,17 @@ class _BoatBadge extends StatelessWidget {
         final t = themes[look];
         final layers = [for (final l in boatLayers) a.boat(t, tier, l)];
         if (layers.any((i) => i == null)) return plain();
-        return CustomPaint(size: size, painter: _BoatBadgePainter(layers.cast<ui.Image>(), k));
+        return CustomPaint(size: size, painter: _BoatBadgePainter(layers.cast<ui.Image>(), k, star: star, glow: glow));
       },
     );
   }
 }
 
 class _BoatBadgePainter extends CustomPainter {
-  _BoatBadgePainter(this.layers, this.k);
+  _BoatBadgePainter(this.layers, this.k, {this.star = false, this.glow = true});
   final List<ui.Image> layers;
   final double k;
+  final bool star, glow;
 
   @override
   void paint(Canvas c, Size s) {
@@ -746,13 +820,14 @@ class _BoatBadgePainter extends CustomPainter {
     final [glow, wake, boat] = layers;
     final wh = 70 * wake.height / wake.width, bh = 56 * boat.height / boat.width;
     c.scale(k);
-    c.drawImageRect(glow, src(glow), const Rect.fromLTWH(ox - 56, oy - 56, 112, 96), p);
+    if (this.glow) c.drawImageRect(glow, src(glow), const Rect.fromLTWH(ox - 56, oy - 56, 112, 96), p);
     c.drawImageRect(wake, src(wake), Rect.fromLTWH(ox - 35, oy, 70, wh), p);
     c.drawImageRect(boat, src(boat), Rect.fromLTWH(ox - 28, oy + 12 - bh, 56, bh), p);
+    if (star) drawSailStar(c, ox, oy + 4, 0, 1);
   }
 
   @override
-  bool shouldRepaint(_BoatBadgePainter old) => old.layers != layers || old.k != k;
+  bool shouldRepaint(_BoatBadgePainter old) => old.layers != layers || old.k != k || old.star != star || old.glow != glow;
 }
 
 /// 경험치 막대.
@@ -803,7 +878,11 @@ class _LevelPanel extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
             decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(12)),
             child: Row(children: [
-              _BoatBadge(art: art, look: game.look.value, tier: game.boatTier, width: 44),
+              ValueListenableBuilder(
+                valueListenable: game.deco,
+                builder: (_, d, _) =>
+                    _BoatBadge(art: art, look: game.look.value, tier: game.boatTier, width: 44, star: d == decoStar),
+              ),
               const SizedBox(width: 4),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -902,4 +981,266 @@ class _RewardPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+
+// ---------------------------------------------------------------- 강변 우체국(첫 편지)
+
+enum _Paper { letter, reply }
+
+const paperColor = Color(0xFFF3E8CF);
+const paperInk = Color(0xFF3B2B1C);
+const paperSoft = Color(0xFF7A6248);
+
+extension on _GameScreenState {
+  /// 펼친 편지(한지 느낌의 종이). 편지에는 할 일과 진행도, 답장에는 선물(장식)이 함께 있습니다.
+  Widget _paperCard(_Paper which) {
+    final l = firstLetter;
+    final reply = which == _Paper.reply;
+    final done = game.letterDone;
+    final seen = game.store.replySeen;
+    Widget body(String text) => Text(text, style: const TextStyle(fontSize: 16, height: 1.65, color: paperInk));
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 340),
+      padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+      decoration: BoxDecoration(
+        color: paperColor,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFFE2D3B0)),
+        boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 40, offset: Offset(0, 16))],
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(reply ? '답장이 왔어요' : '강변 우체국', style: const TextStyle(fontSize: 13, color: paperSoft))),
+          CustomPaint(size: const Size(22, 22), painter: _StarProgress(done ? 5 : 0, 5, onPaper: true)),
+        ]),
+        const SizedBox(height: 6),
+        Text(l.title, style: jua(26, paperInk)),
+        const SizedBox(height: 12),
+        if (!reply) body(l.body),
+        if (reply || (done && seen)) ...[
+          if (!reply) const SizedBox(height: 14),
+          if (!reply) const Text('답장', style: TextStyle(fontSize: 13, color: paperSoft)),
+          body(l.reply),
+        ],
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Text('— ${l.from}', style: const TextStyle(fontSize: 14, color: paperSoft)),
+        ),
+        const SizedBox(height: 14),
+        Container(height: 1, color: const Color(0x33603F1E)),
+        const SizedBox(height: 12),
+        if (reply || (done && seen))
+          Row(children: [
+            _BoatBadge(art: art, look: game.look.value, tier: game.boatTier, width: 40, star: true, glow: false),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('선물 · ${l.reward}', style: jua(18, paperInk)),
+                const SizedBox(height: 2),
+                Text(l.rewardNote, style: const TextStyle(fontSize: 13, color: paperSoft)),
+              ]),
+            ),
+          ])
+        else
+          Row(children: [
+            CustomPaint(size: const Size(34, 34), painter: _StarProgress(game.stars.value.toDouble(), l.goal, onPaper: true)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(done ? '창가에 별을 달았어요. 다음 출발 때 답장이 와요.' : '${l.howTo}  (${game.stars.value}/${l.goal})',
+                  style: const TextStyle(fontSize: 14, height: 1.4, color: paperInk)),
+            ),
+          ]),
+        const SizedBox(height: 18),
+        if (reply)
+          _GoButton('돛에 별을 달고 출발', _departAfterReply, autofocus: true)
+        else
+          _GoButton('출발하기', _start, autofocus: true),
+        const SizedBox(height: 6),
+        TextButton(
+          onPressed: _closePaper,
+          style: TextButton.styleFrom(foregroundColor: paperSoft, minimumSize: const Size.fromHeight(44)),
+          child: const Text('접어 두기', style: TextStyle(fontSize: 15)),
+        ),
+      ]),
+    );
+  }
+}
+
+/// 메뉴의 접힌 편지. 누르면 편지(또는 답장)를 펼칩니다.
+class _LetterChip extends StatelessWidget {
+  const _LetterChip({required this.game, required this.onOpen});
+  final RiverGame game;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = firstLetter;
+    final n = game.stars.value;
+    final (title, sub) = game.replyPending
+        ? ('답장이 왔어요', '${l.title} · 펼쳐 보세요')
+        : game.letterDone
+            ? (l.title, '완성 · ${l.reward}를 받았어요')
+            : ('편지 한 통이 와 있어요', '${l.title} · 별 $n/${l.goal}');
+    return Semantics(
+      button: true,
+      label: '$title. $sub',
+      excludeSemantics: true,
+      child: Material(
+        color: paperColor,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: onOpen,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            child: Row(children: [
+              CustomPaint(size: const Size(30, 30), painter: _StarProgress(n.toDouble(), l.goal, onPaper: true)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, style: jua(17, paperInk)),
+                  const SizedBox(height: 2),
+                  Text(sub, style: const TextStyle(fontSize: 13, color: paperSoft)),
+                ]),
+              ),
+              if (game.replyPending)
+                Container(
+                  width: 9,
+                  height: 9,
+                  margin: const EdgeInsets.only(right: 6),
+                  decoration: const BoxDecoration(color: Color(0xFFE5432F), shape: BoxShape.circle),
+                ),
+              const Icon(Icons.chevron_right_rounded, color: paperSoft),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 게임 오버 화면의 편지 줄: 남은 등불 수, 또는 이번 판에 창문을 밝혔다는 소식.
+class _LetterResult extends StatelessWidget {
+  const _LetterResult({required this.game});
+  final RiverGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = firstLetter;
+    final n = game.stars.value;
+    final done = game.letterJustDone;
+    final text = done ? '창가에 별이 켜졌어요' : '창문에 별을 달려면 등불이 ${l.goal - n}개 더 필요해요.';
+    return Semantics(
+      label: done ? '$text. 다음 출발 때 답장이 와요' : text,
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
+        decoration: BoxDecoration(
+          color: done ? const Color(0x1AFFE6A0) : const Color(0x0DFFFFFF),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(children: [
+          if (done)
+            const CustomPaint(size: Size(58, 46), painter: _StarWindowIcon())
+          else
+            CustomPaint(size: const Size(34, 34), painter: _StarProgress(n.toDouble(), l.goal)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: done
+                ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(text, style: jua(18, cream)),
+                    const SizedBox(height: 2),
+                    const Text('다음 출발 때 답장이 와요', style: TextStyle(fontSize: 13, color: muted)),
+                  ])
+                : Text(text, style: const TextStyle(fontSize: 14, height: 1.35, color: soft)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 메뉴의 장식 켜고 끄기(답장을 받은 뒤에 보입니다).
+class _DecoToggle extends StatelessWidget {
+  const _DecoToggle({required this.game});
+  final RiverGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: game.deco,
+      builder: (_, d, _) => MergeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(children: [
+            const SizedBox(width: 6),
+            const CustomPaint(size: Size(18, 18), painter: _StarProgress(5, 5)),
+            const SizedBox(width: 8),
+            Expanded(child: Text('${firstLetter.reward} 장식', style: const TextStyle(fontSize: 14, color: soft))),
+            Switch(
+              value: d == decoStar,
+              activeTrackColor: glow,
+              onChanged: (v) => game.setDeco(v ? decoStar : ''),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// 다섯 꼭짓점 별 진행 표시. [value]개의 꼭짓점이 켜집니다(소수면 마지막 꼭짓점이 서서히 켜짐).
+class _StarProgress extends CustomPainter {
+  const _StarProgress(this.value, this.goal, {this.onPaper = false});
+  final double value;
+  final int goal;
+  final bool onPaper;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final cx = s.width / 2, cy = s.height / 2 + s.height * .04, r = s.width * .48;
+    Offset at(double a, double rr) => Offset(cx + math.cos(a) * rr, cy + math.sin(a) * rr);
+    final base = Paint()..color = onPaper ? const Color(0x1F603F1E) : const Color(0x26FFFFFF);
+    c.drawPath(starPath(cx, cy, r), base);
+    for (var i = 0; i < 5; i++) {
+      final k = (value - i).clamp(0.0, 1.0);
+      if (k <= 0) continue;
+      final a = -math.pi / 2 + i * 2 * math.pi / 5;
+      final kite = Path()
+        ..moveTo(cx, cy)
+        ..lineTo(at(a - math.pi / 5, r * .45).dx, at(a - math.pi / 5, r * .45).dy)
+        ..lineTo(at(a, r).dx, at(a, r).dy)
+        ..lineTo(at(a + math.pi / 5, r * .45).dx, at(a + math.pi / 5, r * .45).dy)
+        ..close();
+      c.drawPath(kite, Paint()..color = Color.lerp(const Color(0x00FFC94D), const Color(0xFFFFC94D), k)!);
+    }
+    c.drawPath(
+        starPath(cx, cy, r),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.3
+          ..strokeJoin = StrokeJoin.round
+          ..color = onPaper ? const Color(0xFF9C7A4E) : const Color(0xCCFFE2A8));
+  }
+
+  @override
+  bool shouldRepaint(_StarProgress old) => old.value != value || old.goal != goal || old.onPaper != onPaper;
+}
+
+/// 별이 켜진 창문 집 아이콘(게임 오버 화면).
+class _StarWindowIcon extends CustomPainter {
+  const _StarWindowIcon();
+
+  @override
+  void paint(Canvas c, Size s) {
+    c.save();
+    c.scale(s.height / 48);
+    drawStarHouse(c, 29, 26, 1, 0);
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
 }

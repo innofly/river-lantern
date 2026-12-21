@@ -104,9 +104,14 @@ void main() {
       }
       expect(game.phase.value, Phase.play);
       expect(game.props, isNotEmpty);
-      // 강둑 장식은 화면 높이 안팎의 정해진 범위에서만 돕니다.
-      for (final p in game.props) {
-        expect(p.y, inInclusiveRange(-400, size.y + 200));
+      // 강둑 장식은 화면 아래로 빠지면 위로 다시 올라가 돌고, 오래 달려도 이웃한 장식 사이가 240px보다 벌어지지 않습니다.
+      for (final side in const [-1, 1]) {
+        final ys = [for (final p in game.props) if (p.side == side) p.y]..sort();
+        expect(ys.first, lessThan(0));
+        expect(ys.last, lessThanOrEqualTo(size.y + 150 + 10));
+        for (var i = 1; i < ys.length; i++) {
+          expect(ys[i] - ys[i - 1], lessThanOrEqualTo(240 + .001));
+        }
       }
     }
   });

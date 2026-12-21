@@ -376,3 +376,95 @@ void drawChainBadge(Canvas c, double w, int chain, int mult, double left) {
   final bar = Rect.fromLTWH(box.left + 8, box.bottom - 6, (bw - 16) * left.clamp(0, 1), 3);
   c.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(2)), Paint()..color = const Color(0xFFFFB84D));
 }
+
+
+// ---------------------------------------------------------------- 첫 편지
+
+/// 다섯 꼭짓점 별. [r]은 바깥 반지름.
+Path starPath(double x, double y, double r, {double rot = 0, double inner = .45}) {
+  final p = Path();
+  for (var i = 0; i < 10; i++) {
+    final a = -math.pi / 2 + rot + i * math.pi / 5;
+    final rr = i.isEven ? r : r * inner;
+    final o = Offset(x + math.cos(a) * rr, y + math.sin(a) * rr);
+    i == 0 ? p.moveTo(o.dx, o.dy) : p.lineTo(o.dx, o.dy);
+  }
+  return p..close();
+}
+
+void drawStar(Canvas c, double x, double y, double r, Color color, {double rot = 0}) {
+  c.drawPath(starPath(x, y, r, rot: rot), Paint()..color = color);
+}
+
+/// 별 편지호 장식: 돛 한쪽에 손으로 그린 별. 배와 함께 기울도록 회전 중심([px], [py]) 기준으로 놓습니다.
+void drawSailStar(Canvas c, double px, double py, double tilt, double alpha,
+    {double sailX = 5, double sailY = -17, double r = 5.2}) {
+  if (alpha <= 0) return;
+  c.save();
+  c.translate(px, py);
+  c.rotate(tilt);
+  final p = starPath(sailX, sailY, r, rot: -.12, inner: .5);
+  c.drawPath(p, Paint()..color = rgba(255, 226, 150, .95 * alpha));
+  c.drawPath(
+      p,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = .9
+        ..strokeJoin = StrokeJoin.round
+        ..color = rgba(176, 120, 40, .8 * alpha));
+  c.restore();
+}
+
+/// 별 창문 집(강둑 위의 작은 기와집 실루엣). (x, y)는 창문 한가운데.
+/// [glow]가 0이면 꺼진 창, 1이면 별이 달린 밝은 창입니다(깜박일 때 1보다 커질 수 있음).
+void drawStarHouse(Canvas c, double x, double y, double glow, double t, {double scale = 1}) {
+  if (scale != 1) {
+    c.save();
+    c.translate(x, y);
+    c.scale(scale);
+    c.translate(-x, -y);
+    drawStarHouse(c, x, y, glow, t);
+    c.restore();
+    return;
+  }
+  final g = glow.clamp(0, 1.3).toDouble();
+  if (g > 0) drawGlow(c, x, y + 2, 30 + 12 * g, .75 * math.min(1, g));
+  // 기단과 벽
+  c.drawRect(Rect.fromLTRB(x - 20, y + 13, x + 20, y + 18), Paint()..color = const Color(0xFF161C26));
+  c.drawRect(Rect.fromLTRB(x - 17, y - 10, x + 17, y + 14), Paint()..color = const Color(0xFF243042));
+  final post = Paint()..color = const Color(0xFF1A2330);
+  for (final dx in [-17.0, 14.0]) {
+    c.drawRect(Rect.fromLTWH(x + dx, y - 10, 3, 24), post);
+  }
+  // 처마가 살짝 들린 지붕
+  final roof = Path()
+    ..moveTo(x - 28, y - 7)
+    ..quadraticBezierTo(x - 20, y - 11, x - 14, y - 22)
+    ..lineTo(x + 14, y - 22)
+    ..quadraticBezierTo(x + 20, y - 11, x + 28, y - 7)
+    ..quadraticBezierTo(x, y - 12, x - 28, y - 7)
+    ..close();
+  c.drawPath(roof, Paint()..color = const Color(0xFF131A25));
+  c.drawLine(Offset(x - 14, y - 22), Offset(x + 14, y - 22),
+      Paint()
+        ..color = const Color(0x66BFD8EE)
+        ..strokeWidth = 1.2);
+  // 창
+  final win = Rect.fromCenter(center: Offset(x, y + 1), width: 13, height: 13);
+  c.drawRect(win, Paint()..color = Color.lerp(const Color(0xFF0D1520), const Color(0xFFFFD27A), math.min(1, g))!);
+  if (g > 0) drawStar(c, x, y + 1, 5.2 * math.min(1, g), rgba(255, 248, 220, math.min(1, g)));
+  final lattice = Paint()
+    ..color = const Color(0xFF3A4658)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.1;
+  c.drawRect(win, lattice);
+  // 집 앞 갈대 몇 줄기
+  final reed = Paint()
+    ..color = const Color(0xFF2E3D30)
+    ..strokeWidth = 1.4
+    ..strokeCap = StrokeCap.round;
+  for (var i = 0; i < 5; i++) {
+    final bx = x - 22 + i * 10.0, sway = math.sin(t * 1.3 + i) * 2;
+    c.drawLine(Offset(bx, y + 22), Offset(bx + sway, y + 6 - (i % 2) * 5), reed);
+  }
+}

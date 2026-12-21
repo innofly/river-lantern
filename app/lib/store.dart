@@ -26,6 +26,18 @@ class Store {
   set xp(int v) => _p.setInt(_xpKey, v);
   static const _xpKey = 'river-lantern-xp';
 
+  /// 첫 편지의 진행도(모은 등불 수). 다 모으면 목표 수에서 멈춥니다(letters.dart).
+  int get letterStars => _p.getInt('river-lantern-letter1') ?? 0;
+  set letterStars(int v) => _p.setInt('river-lantern-letter1', v);
+
+  /// 첫 편지의 답장을 읽었는지. 답장은 한 번만 옵니다.
+  bool get replySeen => _p.getBool('river-lantern-letter1-reply') ?? false;
+  set replySeen(bool v) => _p.setBool('river-lantern-letter1-reply', v);
+
+  /// 배에 단 장식. 빈 문자열이면 장식 없음.
+  String get deco => _p.getString('river-lantern-deco') ?? '';
+  set deco(String v) => _p.setString('river-lantern-deco', v);
+
   bool get muted => _p.getBool('$_key-mute') ?? false;
   set muted(bool v) => _p.setBool('$_key-mute', v);
 }

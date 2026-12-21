@@ -33,7 +33,7 @@ class Sfx {
 
   static const files = [
     'start.wav', 'hit.wav', 'over.wav', 'best.wav', 'river.wav',
-    'graze.wav', 'section.wav', 'combo.wav', 'levelup.wav',
+    'graze.wav', 'section.wav', 'combo.wav', 'levelup.wav', 'horn.wav', 'star.wav',
     'coin0.wav', 'coin1.wav', 'coin2.wav', 'coin3.wav',
     'coin4.wav', 'coin5.wav', 'coin6.wav', 'coin7.wav',
   ];

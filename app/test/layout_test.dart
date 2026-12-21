@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:river_lantern/art.dart';
 import 'package:river_lantern/game.dart';
+import 'package:river_lantern/letters.dart';
 import 'package:river_lantern/main.dart';
 import 'package:river_lantern/progress.dart';
 import 'package:river_lantern/store.dart';
@@ -47,9 +48,23 @@ void main() {
           expect(tester.takeException(), isNull, reason: '$name 의 $screen 화면에서 레이아웃 오류');
         }
 
+        Future<void> tap(String text) async {
+          final f = find.text(text);
+          await tester.ensureVisible(f);
+          await tester.pump();
+          await tester.tap(f);
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+
         await check('메뉴');
+        await tap('편지 한 통이 와 있어요');
+        expect(find.text(firstLetter.title), findsOneWidget);
+        await check('첫 편지');
+        await tap('접어 두기');
         game.start();
         await check('플레이');
+        game.stars.value = 3; // 별 진행 표시
+        await check('플레이(별 3/5)');
         game.pause();
         await check('일시정지');
         game.resume();
@@ -64,6 +79,25 @@ void main() {
         await check('게임 오버');
         await tester.pump(const Duration(seconds: 2));
         await check('게임 오버(레벨 업 표시 후)');
+
+        // 이번 판에 편지를 완성한 게임 오버 → 다시 하기를 누르면 답장이 먼저 펼쳐짐 → 장식을 달고 출발
+        game.stars.value = firstLetter.goal;
+        game.store.letterStars = firstLetter.goal;
+        game.phase.value = Phase.play;
+        game.phase.value = Phase.over;
+        await check('게임 오버(창문에 별)');
+        expect(find.text('창가에 별이 켜졌어요'), findsOneWidget);
+        await tap('다시 하기');
+        expect(find.text('답장이 왔어요'), findsOneWidget);
+        await check('답장');
+        await tap('돛에 별을 달고 출발');
+        expect(game.phase.value, Phase.play);
+        expect(game.deco.value, decoStar);
+        await check('플레이(별 편지호)');
+        game.pause();
+        game.toMenu();
+        await check('메뉴(장식 켜기)');
+        expect(find.text('${firstLetter.reward} 장식'), findsOneWidget);
 
         // 강폭은 넓은 화면에서도 최대값을 넘지 않는다
         expect(game.W - 2 * game.bank, lessThanOrEqualTo(maxRiver + .001));

@@ -2,11 +2,13 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flame/game.dart';
+import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle, Shadow;
 import 'package:flutter/services.dart';
 
 import 'art.dart';
+import 'letters.dart';
 import 'level.dart';
 import 'paint.dart';
 import 'scene.dart';
@@ -160,6 +162,22 @@ class Fly {
 }
 
 /// 떠오르는 점수 글자.
+/// 배에서 창문으로 날아가는 별빛.
+class StarFlight {
+  StarFlight(this.from, this.to);
+  final Offset from, to;
+  double t = 0;
+  static const dur = .9;
+
+  Offset get pos {
+    final k = Curves.easeInOutCubic.transform((t / dur).clamp(0, 1).toDouble());
+    // 위로 솟았다가 내려앉는 곡선.
+    final mid = Offset((from.dx + to.dx) / 2, math.min(from.dy, to.dy) - 90);
+    final a = Offset.lerp(from, mid, k)!, b = Offset.lerp(mid, to, k)!;
+    return Offset.lerp(a, b, k)!;
+  }
+}
+
 class Popup {
   Popup(this.x, this.y, this.tp);
   double x, y, life = 1;
@@ -176,6 +194,9 @@ class RiverGame extends FlameGame {
     best.value = store.best(diff.id);
     xp = effectiveXp(store.xp);
     level.value = levelForXp(xp);
+    stars.value = math.min(store.letterStars, firstLetter.goal);
+    deco.value = store.deco;
+    starsAtStart = stars.value;
   }
 
   final Store store;
@@ -225,6 +246,55 @@ class RiverGame extends FlameGame {
 
   /// 마지막 판의 경험치 결과. 게임 오버 화면에서 씁니다.
   RunReward? reward;
+
+  // ---------- 첫 편지(letters.dart) ----------
+
+  /// 첫 편지를 위해 모은 등불 수. 판이 끝나도 남습니다.
+  final stars = ValueNotifier(0);
+
+  /// 배에 단 장식(letters.dart의 decoStar 등). 빈 문자열이면 없음.
+  final deco = ValueNotifier('');
+
+  /// 이번 판을 시작할 때의 편지 진행도.
+  int starsAtStart = 0;
+
+  bool get letterDone => stars.value >= firstLetter.goal;
+
+  /// 이번 판에 편지를 완성했는지.
+  bool get letterJustDone => starsAtStart < firstLetter.goal && letterDone;
+
+  /// 편지를 완성했고 답장을 아직 읽지 않았는지. 다음 출발 때 답장을 보여 줍니다.
+  bool get replyPending => letterDone && !store.replySeen;
+
+  /// 답장을 읽었습니다. 별 편지호 장식을 받고 바로 답니다.
+  void readReply() {
+    if (!letterDone || store.replySeen) return;
+    store.replySeen = true;
+    setDeco(decoStar);
+  }
+
+  void setDeco(String v) {
+    if (v == decoStar && !store.replySeen) return;
+    deco.value = v;
+    store.deco = v;
+  }
+
+  /// 창문 불빛(0~1). 편지를 완성하면 별이 날아가 닿은 뒤 켜집니다.
+  double houseLight = 0;
+
+  /// 지난 판에 켠 창문이 배를 알아보고 깜박이기 시작한 뒤 지난 시간(초). 음수면 아직.
+  double houseBlink = -1;
+
+  /// 창문으로 날아가는 별빛. 없으면 null.
+  StarFlight? starFly;
+
+  /// 별 창문 집의 화면 위치(창문 중심). 화면 밖이거나 첫 구간이 아니면 null.
+  Offset? housePos() {
+    if (dist > 300 || W == 0) return null;
+    final y = boatY - (houseMeters - dist) * 45;
+    if (y < -90 || y > H + 90) return null;
+    return Offset(math.max(bank - 6, 28), y);
+  }
 
   late Diff diff;
   String cause = 'rock';
@@ -344,13 +414,21 @@ class RiverGame extends FlameGame {
     boatTx = lane(boatTx);
   }
 
+  /// 강둑 장식을 한쪽에 깔고, 그 줄이 한 바퀴 도는 길이를 정합니다.
+  /// 화면 아래로 빠진 장식은 정확히 한 바퀴 길이만큼 위로 올라가므로, 장식 사이 간격(120~240px)이 계속 유지됩니다.
+  /// (빠질 때마다 새 간격을 뽑으면 간격의 합이 조금씩 줄거나 늘어, 오래 가면 화면 위쪽에 빈틈이 생깁니다.)
   List<Prop> _fillProps(int side) {
     final a = <Prop>[];
-    for (var y = H + 120 - rnd(0, 120); y > -160; y -= rnd(120, 240)) {
+    final y0 = H + 120 - rnd(0, 120);
+    var y = y0;
+    for (; y > -460; y -= rnd(120, 240)) {
       a.add(_rollProp(Prop(y, side)));
     }
+    _propCycle[side < 0 ? 0 : 1] = y0 - y;
     return a;
   }
+
+  final _propCycle = [0.0, 0.0];
 
   Prop _rollProp(Prop p) {
     final th = section.theme.index;
@@ -417,6 +495,10 @@ class RiverGame extends FlameGame {
     lastPattern = null;
     newBest = false;
     reward = null;
+    starsAtStart = stars.value;
+    houseLight = letterDone ? 1 : 0;
+    houseBlink = -1;
+    starFly = null;
     score.value = 0;
     lives.value = maxLives;
     boatX = boatTx = W / 2;
@@ -501,6 +583,8 @@ class RiverGame extends FlameGame {
   static const laneMargin = 24.0;
 
   Pattern _pickPattern() {
+    // 첫 편지를 채우는 중이면 판의 첫 패턴은 등불 다섯 개가 한 줄로 내려오는 '등불 사선'입니다.
+    if (lastPattern == null && !letterDone && tier == 0) return patterns.firstWhere((p) => p.name == '등불 사선');
     final pool = patterns.where((p) => p.tier <= tier && p.name != lastPattern).toList();
     // 새 구간의 패턴이 더 자주 나오도록 가중치를 올립니다.
     int weight(Pattern p) => p.weight * (p.tier == tier && tier > 0 ? 2 : 1);
@@ -639,6 +723,7 @@ class RiverGame extends FlameGame {
       untilNext -= v;
       if (untilNext <= 0) spawnPattern(_pickPattern());
     }
+    _stepHouse(dt);
     secK = math.min(1, secK + dt / 2.5);
     bannerT = math.max(0, bannerT - dt);
 
@@ -661,11 +746,7 @@ class RiverGame extends FlameGame {
     }
     for (final p in props) {
       if (p.y > H + 150) {
-        var top = 0.0;
-        for (final q in props) {
-          if (q.side == p.side && q.y < top) top = q.y;
-        }
-        p.y = math.min(top, 0) - rnd(120, 240);
+        p.y -= _propCycle[p.side < 0 ? 0 : 1];
         _rollProp(p);
       }
     }
@@ -782,6 +863,39 @@ class RiverGame extends FlameGame {
     score.value = dist.floor() + bonus;
   }
 
+  void _stepHouse(double dt) {
+    final f = starFly;
+    if (f != null) {
+      f.t += dt;
+      if (f.t >= StarFlight.dur) {
+        starFly = null;
+        houseLight = math.max(houseLight, .01);
+        sfx.play('star.wav');
+      }
+    }
+    if (houseLight > 0 && houseLight < 1) houseLight = math.min(1, houseLight + dt / .5);
+    if (houseBlink >= 0) houseBlink += dt;
+    // 지난 판에 별을 단 집: 배가 가까워지면 뱃고동이 두 번 울리고 창문이 두 번 깜박입니다.
+    if (houseBlink < 0 && starsAtStart >= firstLetter.goal && phase.value == Phase.play) {
+      final p = housePos();
+      if (p != null && p.dy > boatY - 150) {
+        houseBlink = 0;
+        sfx.play('horn.wav');
+      }
+    }
+  }
+
+  /// 창문 밝기(0~1). 깜박이는 중이면 두 번 꺼졌다 켜집니다.
+  double get windowGlow {
+    var g = houseLight;
+    final b = houseBlink;
+    if (b >= 0 && b < 1.2) {
+      final off = (b > .1 && b < .32) || (b > .58 && b < .8);
+      g = off ? .15 : 1.25;
+    }
+    return g;
+  }
+
   void _collect(Lantern l) {
     final before = chainT > 0 ? mult : 1;
     chain = chainT > 0 ? chain + 1 : 1;
@@ -801,6 +915,18 @@ class RiverGame extends FlameGame {
       final a = rnd(0, math.pi * 2), s = rnd(40, 140);
       sparks.add(Spark(l.x, l.y, math.cos(a) * s, math.sin(a) * s - 40, 1, const Color(0xFFFFD27A)));
     }
+    if (!letterDone) _addStar();
+  }
+
+  /// 첫 편지에 등불 하나를 더합니다. 진행도는 바로 저장해, 판을 그만둬도 남습니다.
+  /// 다섯 번째면 별빛이 배에서 창문으로 날아갑니다. 점수 보너스는 따로 없습니다.
+  void _addStar() {
+    stars.value++;
+    store.letterStars = stars.value;
+    if (!letterDone) return;
+    final to = housePos() ?? Offset(bank * .5, -30);
+    starFly = StarFlight(Offset(boatX, boatY - 24), to);
+    _popup(W / 2, boatY - 90, '창문에 별이 켜졌어요', const Color(0xFFFFE6A0), size: 22);
   }
 
   void _graze() {
@@ -914,6 +1040,7 @@ class RiverGame extends FlameGame {
     } else {
       _drawWorldPlain(c);
     }
+    _drawStarFlight(c);
     final kp = Paint();
     for (final s in sparks) {
       kp.color = s.color.withValues(alpha: s.life.clamp(0, 1).toDouble());
@@ -941,6 +1068,27 @@ class RiverGame extends FlameGame {
                 [const Color(0x00E5432F), rgba(229, 67, 47, .55 * flash)], const [.4, 1]));
     }
     super.render(c);
+  }
+
+  /// 별 창문 집. 강둑 위, 강 쪽으로 조금 나와 있습니다(판정 없음).
+  void drawHouse(Canvas c) {
+    final p = housePos();
+    if (p != null) drawStarHouse(c, p.dx, p.dy, windowGlow, t, scale: 1.2);
+  }
+
+  void _drawStarFlight(Canvas c) {
+    final f = starFly;
+    if (f == null) return;
+    final p = f.pos;
+    final k = f.t / StarFlight.dur;
+    // 지나간 자리에 남는 작은 빛
+    for (var i = 1; i <= 6; i++) {
+      final back = StarFlight(f.from, f.to)..t = math.max(0, f.t - i * .045);
+      final q = back.pos;
+      drawGlow(c, q.dx, q.dy, 10 - i * 1.2, .5 - i * .07);
+    }
+    drawGlow(c, p.dx, p.dy, 26, .9);
+    drawStar(c, p.dx, p.dy, 9 + 3 * math.sin(k * math.pi), const Color(0xFFFFF1C2), rot: k * 2.5);
   }
 
   /// 그림 파일 없이 코드로만 그리는 강(테스트와 그림을 못 읽었을 때).
@@ -981,11 +1129,13 @@ class RiverGame extends FlameGame {
     }
     final (bx, by, bt, ba) = boatPose();
     drawBoat(c, bx, by, bt, ba, t);
+    if (deco.value == decoStar) drawSailStar(c, bx, by, bt, ba, sailX: 5, sailY: -8, r: 4.5);
     for (final d in decks) {
       drawDeck(c, W, d.y, d.h, t);
     }
     drawBanks(c, W, H, bank, flow, t, decorL, decorR, _mix(_fromSection.bank, section.bank),
         _mix(_fromSection.shore, section.shore));
+    drawHouse(c);
     for (final f in flies) {
       final a = (.35 + .35 * math.sin(f.p * 3)).clamp(0, 1).toDouble();
       drawGlow(c, f.x, f.y, 7, a);
