@@ -26,13 +26,20 @@ class Store {
   set xp(int v) => _p.setInt(_xpKey, v);
   static const _xpKey = 'river-lantern-xp';
 
-  /// 첫 편지의 진행도(모은 등불 수). 다 모으면 목표 수에서 멈춥니다(letters.dart).
-  int get letterStars => _p.getInt('river-lantern-letter1') ?? 0;
-  set letterStars(int v) => _p.setInt('river-lantern-letter1', v);
+  /// 편지 진행도. [i]는 letters.dart의 letters 안 순서(0 = 첫 편지)이고, 키는 river-lantern-letter{i+1}입니다.
+  /// 첫 편지는 모은 등불 수, 두 번째 편지는 찾은 풍경 소리 수입니다. 다 모으면 목표 수에서 멈춥니다.
+  int letterProgress(int i) => _p.getInt('river-lantern-letter${i + 1}') ?? 0;
+  void setLetterProgress(int i, int v) => _p.setInt('river-lantern-letter${i + 1}', v);
 
-  /// 첫 편지의 답장을 읽었는지. 답장은 한 번만 옵니다.
-  bool get replySeen => _p.getBool('river-lantern-letter1-reply') ?? false;
-  set replySeen(bool v) => _p.setBool('river-lantern-letter1-reply', v);
+  /// 편지 [i]의 답장을 읽었는지. 답장은 한 번만 옵니다.
+  bool letterReplySeen(int i) => _p.getBool('river-lantern-letter${i + 1}-reply') ?? false;
+  void setLetterReplySeen(int i, bool v) => _p.setBool('river-lantern-letter${i + 1}-reply', v);
+
+  /// 첫 편지의 진행도와 답장(이전 이름. 키는 같습니다).
+  int get letterStars => letterProgress(0);
+  set letterStars(int v) => setLetterProgress(0, v);
+  bool get replySeen => letterReplySeen(0);
+  set replySeen(bool v) => setLetterReplySeen(0, v);
 
   /// 배에 단 장식. 빈 문자열이면 장식 없음.
   String get deco => _p.getString('river-lantern-deco') ?? '';

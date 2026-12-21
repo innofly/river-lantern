@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:river_lantern/art.dart';
 import 'package:river_lantern/game.dart';
 import 'package:river_lantern/letters.dart';
+import 'package:river_lantern/level.dart';
 import 'package:river_lantern/sound.dart';
 import 'package:river_lantern/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -200,5 +201,155 @@ void main() {
       draw(next);
     }
     expect(next.houseBlink, greaterThan(0));
+  });
+
+  // ---------- 두 번째 편지: 소리를 잃어버린 풍경 ----------
+
+  /// 첫 편지를 끝내고 답장까지 읽은 저장 상태.
+  const afterFirst = {'flutter.river-lantern-letter1': 5, 'flutter.river-lantern-letter1-reply': true};
+
+  /// 등불이 들어 있는 패턴(방울 등불 확인용).
+  final withLanterns = patterns.firstWhere((p) => p.items.where((it) => it.type == ItemType.lantern).length >= 2);
+
+  /// 연꽃 못 구간으로 옮깁니다.
+  void toPond(RiverGame g, [double m = 310]) {
+    g.dist = m;
+    g.update(1 / 60);
+    expect(g.section.name, '연꽃 못');
+  }
+
+  List<Lantern> bellsOn(RiverGame g) => g.lans.where((l) => l.bell >= 0).toList();
+
+  test('첫 편지의 답장을 읽기 전에는 두 번째 편지가 오지 않고, 연꽃 못에도 방울 등불이 없다', () async {
+    final game = await gameWith({'flutter.river-lantern-letter1': 5});
+    expect(game.activeLetter, isNull);
+    expect(game.pendingReply, 0);
+    expect(game.isOpen(1), isFalse);
+    game.start();
+    game.untilNext = 1e9;
+    toPond(game);
+    game.spawnPattern(withLanterns);
+    expect(bellsOn(game), isEmpty);
+  });
+
+  test('답장을 읽으면 두 번째 편지가 오고, 방울 등불은 연꽃 못에서만 하나씩 나온다', () async {
+    final game = await gameWith(afterFirst);
+    expect(game.activeLetter, 1);
+    game.start();
+    expect(game.runLetter, 1);
+    game.untilNext = 1e9;
+    game.spawnPattern(withLanterns);
+    expect(bellsOn(game), isEmpty, reason: '달빛 갈대밭에는 방울 등불이 없음');
+    game.lans = [];
+    toPond(game);
+    game.spawnPattern(withLanterns);
+    final b = bellsOn(game);
+    expect(b, hasLength(1));
+    expect(b.single.bell, 0);
+    // 배가 가장 먼저 만나는(가장 아래) 등불에 답니다.
+    expect(b.single.y, game.lans.map((l) => l.y).reduce((a, c) => a > c ? a : c));
+    // 화면에 방울 등불이 있으면 더 내보내지 않습니다.
+    game.dist += 40;
+    game.spawnPattern(withLanterns);
+    expect(bellsOn(game), hasLength(1));
+  });
+
+  test('방울 등불을 모으면 다음 음으로 넘어가 저장되고, 놓친 음은 조금 뒤 같은 음으로 다시 나온다', () async {
+    final game = await gameWith(afterFirst);
+    game.start();
+    game.untilNext = 1e9;
+    toPond(game);
+    game.lans = [Lantern(game.boatX, game.boatY - 2, 0)..bell = 0];
+    game.update(1 / 60);
+    expect(game.bells.value, 1);
+    expect(reopen(game.store).bells.value, 1);
+    expect(game.chimeRings, isNotEmpty);
+
+    // 다음 음(1)의 방울 등불이 나왔지만 놓침 → 같은 거리 안에서는 다시 나오지 않음 → 조금 더 가면 같은 음으로 다시 나옴
+    game.dist += bellGapMeters;
+    game.spawnPattern(withLanterns);
+    expect(bellsOn(game).single.bell, 1);
+    for (final l in game.lans) {
+      l.y = game.H + 100;
+    }
+    game.update(1 / 60);
+    expect(game.lans, isEmpty);
+    game.spawnPattern(withLanterns);
+    expect(bellsOn(game), isEmpty);
+    game.lans = [];
+    game.dist += bellGapMeters;
+    game.spawnPattern(withLanterns);
+    expect(bellsOn(game).single.bell, 1);
+    expect(game.bells.value, 1);
+  });
+
+  test('세 음을 모두 찾으면 완성되고, 답장은 한 번만 오며 뱃머리 방울을 단다', () async {
+    final game = await gameWith({...afterFirst, 'flutter.river-lantern-letter2': 2, 'flutter.river-lantern-deco': decoStar});
+    expect(game.decoChoices, [decoStar]);
+    game.setDeco(decoBell);
+    expect(game.deco.value, decoStar, reason: '답장을 읽기 전에는 방울을 달 수 없음');
+    game.start();
+    game.untilNext = 1e9;
+    toPond(game);
+    final score0 = game.score.value;
+    game.lans = [Lantern(game.boatX, game.boatY - 2, 0)..bell = 2];
+    game.update(1 / 60);
+    expect(game.isDone(1), isTrue);
+    expect(game.justDone(1), isTrue);
+    expect(game.pendingReply, 1);
+    expect(game.activeLetter, isNull);
+    // 점수는 보통 등불과 같습니다.
+    expect(game.score.value - score0, lessThanOrEqualTo(10 + 1));
+    game.readReply();
+    expect(game.deco.value, decoBell);
+    expect(game.decoChoices, [decoStar, decoBell]);
+    expect(game.pendingReply, isNull);
+    game.setDeco(decoStar);
+    game.readReply();
+    expect(game.deco.value, decoStar, reason: '답장은 한 번만');
+    // 다 끝난 뒤에는 방울 등불이 나오지 않습니다.
+    game.lans = [];
+    game.dist += 40;
+    game.spawnPattern(withLanterns);
+    expect(bellsOn(game), isEmpty);
+  });
+
+  test('소리를 되찾은 풍경은 연꽃 못 어귀를 지날 때 한 번 울리고, 되찾기 전에는 조용하다', () async {
+    Future<double?> pass(Map<String, Object> saved) async {
+      final game = await gameWith(saved);
+      game.start();
+      game.untilNext = 1e9;
+      toPond(game, sectionStarts[1]);
+      expect(game.chimePos(), isNotNull);
+      double? startedAt;
+      for (var i = 0; i < 600; i++) {
+        game.update(1 / 60);
+        if (game.chimeRing >= 0 && startedAt == null) startedAt = game.t;
+        // 한 번 울리기 시작하면 다시 0으로 돌아가지 않습니다.
+        if (startedAt != null) expect(game.chimeRing, closeTo(game.t - startedAt, .05));
+      }
+      return startedAt;
+    }
+
+    expect(await pass(afterFirst), isNull);
+    expect(await pass({...afterFirst, 'flutter.river-lantern-letter2': 3, 'flutter.river-lantern-letter2-reply': true}),
+        isNotNull);
+  });
+
+  test('뱃머리 방울은 급하게 방향을 바꾸면 흔들렸다가 잦아든다', () async {
+    final game = await gameWith();
+    game.start();
+    game.untilNext = 1e9;
+    var most = 0.0;
+    game.boatTx = game.W - 60;
+    for (var i = 0; i < 30; i++) {
+      game.update(1 / 60);
+      most = most > game.bellAng.abs() ? most : game.bellAng.abs();
+    }
+    expect(most, greaterThan(.1));
+    for (var i = 0; i < 300; i++) {
+      game.update(1 / 60);
+    }
+    expect(game.bellAng.abs(), lessThan(.01));
   });
 }

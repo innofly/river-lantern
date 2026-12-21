@@ -168,4 +168,23 @@ for i, f in enumerate([1047, 1319, 1568, 2093]):
     tone(s, f, 0.5, 'sine', 0.07, i * 0.07)
 tone(s, 2637, 0.7, 'sine', 0.03, 0.3)
 save('star.wav', s)
+
+# 풍경(두 번째 편지): 놋쇠 방울처럼 배음이 어긋난 맑은 소리. 미·솔·도 세 음.
+def bell(out, f, when=0.0, vol=0.11):
+    for mul, v, dur in ((1, 1.0, 1.6), (2.76, .45, .9), (5.4, .22, .5), (8.93, .1, .3)):
+        tone(out, f * mul, dur, 'sine', vol * v, when)
+    tone(out, f * 1.003, 1.6, 'sine', vol * .5, when)  # 살짝 어긋난 음으로 떨림
+
+
+BELLS = [659, 784, 1047]
+for i, f in enumerate(BELLS):
+    s = buf(1.8)
+    bell(s, f)
+    save(f'bell{i + 1}.wav', s)
+
+# 소리를 되찾은 풍경: 세 음이 차례로(0.28초 간격, 화면의 물결 고리와 같은 간격)
+s = buf(2.5)
+for i, f in enumerate(BELLS):
+    bell(s, f, i * 0.28, 0.1)
+save('chime.wav', s)
 print('done')

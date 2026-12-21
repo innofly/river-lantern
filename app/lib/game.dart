@@ -116,6 +116,19 @@ class Lantern {
 
   /// 그림 테마([Obstacle.look] 참고).
   int look = 0;
+
+  /// 두 번째 편지의 방울. 0, 1, 2는 찾을 풍경 소리(음)의 순서이고, -1이면 방울 없는 등불입니다.
+  int bell = -1;
+}
+
+/// 풍경 소리를 눈으로 보여 주는 물결 고리. 소리를 꺼도 몇 번째 음인지 크기로 알 수 있습니다.
+class ChimeRing {
+  ChimeRing(this.x, this.y, this.size, {this.delay = 0});
+  double x, y, delay, t = 0;
+
+  /// 고리가 퍼지는 최대 반지름(px).
+  final double size;
+  static const life = 1.1;
 }
 
 /// 강둑에 따로 놓는 그림 장식(버드나무, 연꽃, 한옥 등). 화면 아래로 나가면 위에서 그때 구간의 장식으로 다시 나옵니다.
@@ -198,8 +211,11 @@ class RiverGame extends FlameGame {
     xp = effectiveXp(store.xp);
     level.value = levelForXp(xp);
     stars.value = math.min(store.letterStars, firstLetter.goal);
+    bells.value = math.min(store.letterProgress(1), secondLetter.goal);
     deco.value = store.deco;
     starsAtStart = stars.value;
+    bellsAtStart = bells.value;
+    runLetter = activeLetter;
   }
 
   final Store store;
@@ -250,7 +266,7 @@ class RiverGame extends FlameGame {
   /// 마지막 판의 경험치 결과. 게임 오버 화면에서 씁니다.
   RunReward? reward;
 
-  // ---------- 첫 편지(letters.dart) ----------
+  // ---------- 편지(letters.dart) ----------
 
   /// 첫 편지를 위해 모은 등불 수. 판이 끝나도 남습니다.
   final stars = ValueNotifier(0);
@@ -261,26 +277,99 @@ class RiverGame extends FlameGame {
   /// 이번 판을 시작할 때의 편지 진행도.
   int starsAtStart = 0;
 
-  bool get letterDone => stars.value >= firstLetter.goal;
+  /// 두 번째 편지를 위해 찾은 풍경 소리 수(방울 등불). 판이 끝나도 남습니다.
+  final bells = ValueNotifier(0);
+  int bellsAtStart = 0;
 
-  /// 이번 판에 편지를 완성했는지.
-  bool get letterJustDone => starsAtStart < firstLetter.goal && letterDone;
+  /// 이번 판을 시작할 때 채우던 편지(letters 안 순서). 없으면 null. 화면 위 진행 표시와 결과 화면에 씁니다.
+  int? runLetter;
 
-  /// 편지를 완성했고 답장을 아직 읽지 않았는지. 다음 출발 때 답장을 보여 줍니다.
-  bool get replyPending => letterDone && !store.replySeen;
+  ValueNotifier<int> progressOf(int i) => i == 0 ? stars : bells;
+  int _atStart(int i) => i == 0 ? starsAtStart : bellsAtStart;
+  bool isDone(int i) => progressOf(i).value >= letters[i].goal;
+  bool replySeen(int i) => store.letterReplySeen(i);
 
-  /// 답장을 읽었습니다. 별 편지호 장식을 받고 바로 답니다.
-  void readReply() {
-    if (!letterDone || store.replySeen) return;
-    store.replySeen = true;
-    setDeco(decoStar);
+  /// 편지 [i]가 와 있는지. 첫 편지는 처음부터, 다음 편지는 앞 편지의 답장을 읽으면 옵니다.
+  bool isOpen(int i) => i == 0 || replySeen(i - 1);
+
+  /// 이번 판에 편지 [i]를 완성했는지.
+  bool justDone(int i) => _atStart(i) < letters[i].goal && isDone(i);
+
+  /// 지금 채우는 편지. 모두 완성했거나, 완성하고 답장을 기다리는 중이면 null.
+  int? get activeLetter {
+    for (var i = 0; i < letters.length; i++) {
+      if (!isOpen(i) || (isDone(i) && !replySeen(i))) return null;
+      if (!isDone(i)) return i;
+    }
+    return null;
   }
 
+  /// 완성했지만 답장을 아직 읽지 않은 편지. 다음 출발 때 그 답장을 보여 줍니다.
+  int? get pendingReply {
+    for (var i = 0; i < letters.length; i++) {
+      if (isDone(i) && !replySeen(i)) return i;
+    }
+    return null;
+  }
+
+  bool get letterDone => isDone(0);
+
+  /// 이번 판에 첫 편지를 완성했는지.
+  bool get letterJustDone => justDone(0);
+
+  /// 편지를 완성했고 답장을 아직 읽지 않았는지. 다음 출발 때 답장을 보여 줍니다.
+  bool get replyPending => pendingReply != null;
+
+  /// 기다리던 답장을 읽었습니다. 그 편지의 장식을 받고 바로 답니다. 다음 편지가 있으면 이제 옵니다.
+  void readReply() {
+    final i = pendingReply;
+    if (i == null) return;
+    store.setLetterReplySeen(i, true);
+    setDeco(letters[i].deco);
+  }
+
+  /// 받은 장식(답장을 읽은 편지의 장식) 목록.
+  List<String> get decoChoices => [
+        for (var i = 0; i < letters.length; i++)
+          if (replySeen(i)) letters[i].deco,
+      ];
+
   void setDeco(String v) {
-    if (v == decoStar && !store.replySeen) return;
+    final i = letters.indexWhere((l) => l.deco == v);
+    if (i >= 0 && !replySeen(i)) return;
     deco.value = v;
     store.deco = v;
   }
+
+  /// 연꽃 못 어귀 풍경이 울리기 시작한 뒤 지난 시간(초). 음수면 조용함.
+  double chimeRing = -1;
+  int _chimeRungIdx = -1;
+  double _lastBellAt = -1e9;
+  List<ChimeRing> chimeRings = [];
+
+  /// 뱃머리 방울(풍경 달린 배 장식)의 흔들림 각도(라디안, 화면 기준)와 각속도.
+  double bellAng = 0, bellVel = 0;
+  double _prevVx = 0;
+
+  /// 연꽃 못 어귀 풍경을 매단 처마 끝(고리)의 화면 위치와 그 구간 번호. 화면 밖이면 null.
+  (Offset, int)? _chime() {
+    if (W == 0) return null;
+    for (final idx in [secIdx - 1, secIdx, secIdx + 1]) {
+      if (idx < 0 || idx % sections.length != 1) continue;
+      final y = boatY - (sectionStartMeters(idx) + chimeMeters - dist) * 45;
+      if (y > -140 && y < H + 80) return (Offset(W - math.max(bank, 30) - 18, y), idx);
+    }
+    return null;
+  }
+
+  Offset? chimePos() => _chime()?.$1;
+
+  /// 방울 등불을 내보낼 때인지: 두 번째 편지를 채우는 중이고, 연꽃 못 구간이고, 화면에 방울 등불이 없을 때.
+  bool _wantBell() =>
+      activeLetter == 1 &&
+      section.theme == ThemeId.hanji &&
+      dist - _lastBellAt >= bellGapMeters &&
+      !lans.any((l) => l.bell >= 0);
 
   /// 창문 불빛(0~1). 편지를 완성하면 별이 날아가 닿은 뒤 켜집니다.
   double houseLight = 0;
@@ -502,6 +591,13 @@ class RiverGame extends FlameGame {
     newBest = false;
     reward = null;
     starsAtStart = stars.value;
+    bellsAtStart = bells.value;
+    runLetter = activeLetter;
+    chimeRing = -1;
+    _chimeRungIdx = -1;
+    _lastBellAt = -1e9;
+    chimeRings = [];
+    bellAng = bellVel = _prevVx = 0;
     houseLight = letterDone ? 1 : 0;
     houseBlink = -1;
     houseFlash = 0;
@@ -639,6 +735,15 @@ class RiverGame extends FlameGame {
     for (var i = l0; i < lans.length; i++) {
       lans[i].look = section.theme.index;
     }
+    if (l0 < lans.length && _wantBell()) {
+      // 패턴에서 배가 가장 먼저 만나는(가장 아래) 등불에 다음 음의 방울을 답니다.
+      var first = lans[l0];
+      for (var i = l0 + 1; i < lans.length; i++) {
+        if (lans[i].y > first.y) first = lans[i];
+      }
+      first.bell = bells.value;
+      _lastBellAt = dist;
+    }
     lastPattern = p.name;
     final gap = math.max(105, 230 - t * 1.1) * diff.sp;
     untilNext = p.length + gap;
@@ -696,6 +801,7 @@ class RiverGame extends FlameGame {
       boatX += (boatTx - boatX) * math.min(1, dt * 13);
       _whirlPull(dt);
       boatX = boatX.clamp(bank + 14, W - bank - 14).toDouble();
+      _swingBell(dt, (boatX - px) / dt);
       final target = ((boatX - px) / dt * .0012).clamp(-.32, .32);
       tilt += (target - tilt) * math.min(1, dt * 10);
       dist += speed * dt / 45;
@@ -731,6 +837,7 @@ class RiverGame extends FlameGame {
       if (untilNext <= 0) spawnPattern(_pickPattern());
     }
     _stepHouse(dt);
+    _stepChime(dt, v);
     secK = math.min(1, secK + dt / 2.5);
     bannerT = math.max(0, bannerT - dt);
 
@@ -900,6 +1007,46 @@ class RiverGame extends FlameGame {
     }
   }
 
+  /// 뱃머리 방울: 배가 옆으로 빠르게 방향을 바꾸면 반대로 흔들렸다가 제자리로 돌아옵니다(감쇠 진자).
+  void _swingBell(double dt, double vx) {
+    final acc = dt > 0 ? (vx - _prevVx) / dt : 0.0;
+    _prevVx = vx;
+    bellVel += (-55 * bellAng - 4.5 * bellVel - acc * .0016) * dt;
+    bellAng = (bellAng + bellVel * dt).clamp(-.85, .85).toDouble();
+  }
+
+  void _stepChime(double dt, double v) {
+    if (phase.value != Phase.play) {
+      bellVel += (-55 * bellAng - 4.5 * bellVel) * dt;
+      bellAng += bellVel * dt;
+    }
+    if (chimeRing >= 0) chimeRing += dt;
+    for (final r in chimeRings) {
+      r.y += v;
+      if (r.delay > 0) {
+        r.delay -= dt;
+      } else {
+        r.t += dt;
+      }
+    }
+    chimeRings.removeWhere((r) => r.t > ChimeRing.life);
+    // 소리를 되찾은 풍경: 배가 어귀를 지날 때마다 세 음이 짧게 울리고, 물 위에 크기가 다른 고리 세 개가 번집니다.
+    final c = _chime();
+    if (c != null && isDone(1) && phase.value == Phase.play && c.$2 != _chimeRungIdx && c.$1.dy > boatY - 170) {
+      _chimeRungIdx = c.$2;
+      chimeRing = 0;
+      sfx.play('chime.wav');
+      _chimeRings(c.$1.dx - 4, c.$1.dy + 46);
+    }
+  }
+
+  /// 세 음에 맞춰 작은 고리, 중간 고리, 큰 고리를 차례로 띄웁니다(chime.wav의 음 간격과 같음).
+  void _chimeRings(double x, double y) {
+    for (var i = 0; i < 3; i++) {
+      chimeRings.add(ChimeRing(x, y, 12.0 + 8 * i, delay: i * .28));
+    }
+  }
+
   /// 창문 밝기(0~1). 깜박이는 중이면 두 번 꺼졌다 켜집니다.
   double get windowGlow {
     var g = houseLight;
@@ -931,6 +1078,7 @@ class RiverGame extends FlameGame {
       sparks.add(Spark(l.x, l.y, math.cos(a) * s, math.sin(a) * s - 40, 1, const Color(0xFFFFD27A)));
     }
     if (!letterDone) _addStar();
+    if (l.bell >= 0 && activeLetter == 1 && l.bell == bells.value) _addBell(l);
   }
 
   /// 첫 편지에 등불 하나를 더합니다. 진행도는 바로 저장해, 판을 그만둬도 남습니다.
@@ -942,6 +1090,63 @@ class RiverGame extends FlameGame {
     final p = housePos();
     starFly = StarFlight(Offset(boatX, boatY - 24), p == null ? Offset(bank * .5, -30) : p + _starLanding);
     _popup(W / 2, boatY - 90, '창문에 별이 켜졌어요', const Color(0xFFFFE6A0), size: 22);
+  }
+
+  /// 방울 등불을 모았습니다. 그 음이 울리고, 세 음을 다 찾으면 풍경 소리가 한 번에 울립니다.
+  void _addBell(Lantern l) {
+    bells.value++;
+    store.setLetterProgress(1, bells.value);
+    final n = bells.value;
+    if (n >= secondLetter.goal) {
+      sfx.play('chime.wav');
+      _chimeRings(boatX, boatY - 4);
+      _popup(W / 2, boatY - 90, '풍경이 소리를 되찾았어요', const Color(0xFFFFE6A0), size: 22);
+    } else {
+      sfx.play('bell$n.wav');
+      chimeRings.add(ChimeRing(l.x, l.y + 6, 12.0 + 8 * (n - 1)));
+      _popup(l.x, l.y - 34, '풍경 소리 $n/${secondLetter.goal}', const Color(0xFFBFE6FF));
+    }
+  }
+
+  /// 연꽃 못 어귀의 처마와 풍경. 소리를 되찾기 전에는 조용히 매달려 있습니다.
+  void drawChime(Canvas c) {
+    final p = chimePos();
+    if (p != null) {
+      final r = chimeRing;
+      // 울릴 때 크게 흔들렸다가 잦아듭니다. 평소에는 바람에 아주 조금 흔들립니다.
+      final swing = isDone(1)
+          ? (r >= 0 ? .45 * math.exp(-r * 1.6) * math.sin(r * 9) : 0) + .05 * math.sin(t * 1.7)
+          : .015 * math.sin(t * 1.3);
+      drawChimeEave(c, p.dx, p.dy, W, swing.toDouble(), isDone(1));
+    }
+    for (final ring in chimeRings) {
+      if (ring.delay > 0) continue;
+      final k = ring.t / ChimeRing.life;
+      final rr = ring.size * (.35 + .65 * Curves.easeOutCubic.transform(k.clamp(0, 1).toDouble()));
+      c.drawOval(
+          Rect.fromCenter(center: Offset(ring.x, ring.y), width: rr * 2.4, height: rr * .95),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6
+            ..color = rgba(255, 226, 160, .8 * (1 - k)));
+    }
+  }
+
+  /// 방울 등불의 방울(등불 아래에 매달림)과, 알아보기 쉽게 퍼지는 작은 빛 고리.
+  void drawLanternBells(Canvas c, {double Function(Lantern)? bob}) {
+    for (final l in lans) {
+      if (l.bell < 0) continue;
+      final y = l.y + (bob?.call(l) ?? 0);
+      final pulse = (t * .9 + l.p * .1) % 1;
+      c.drawCircle(
+          Offset(l.x, y),
+          20 + 14 * pulse,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = rgba(190, 236, 255, .55 * (1 - pulse)));
+      drawHangingBell(c, l.x, y + 15, math.sin(t * 3.2 + l.p) * .25, 1, r: 5);
+    }
   }
 
   void _graze() {
@@ -1169,15 +1374,18 @@ class RiverGame extends FlameGame {
     for (final l in lans) {
       drawLantern(c, l.x, l.y, 1, t + l.p);
     }
+    drawLanternBells(c);
     final (bx, by, bt, ba) = boatPose();
     drawBoat(c, bx, by, bt, ba, t);
     if (deco.value == decoStar) drawSailStar(c, bx, by, bt, ba, sailX: 5, sailY: -8, r: 4.5);
+    if (deco.value == decoBell) drawBoatBell(c, bx, by, bt, ba, bellAng);
     for (final d in decks) {
       drawDeck(c, W, d.y, d.h, t);
     }
     drawBanks(c, W, H, bank, flow, t, decorL, decorR, _mix(_fromSection.bank, section.bank),
         _mix(_fromSection.shore, section.shore));
     drawHouse(c);
+    drawChime(c);
     for (final f in flies) {
       final a = (.35 + .35 * math.sin(f.p * 3)).clamp(0, 1).toDouble();
       drawGlow(c, f.x, f.y, 7, a);

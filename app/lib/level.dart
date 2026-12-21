@@ -130,6 +130,10 @@ const sections = <Section>[
 const sectionStarts = [0.0, 300.0, 650.0];
 const loopLength = 400.0;
 
+/// [idx]번째 구간(sectionIndexAt의 값)이 시작하는 거리(m).
+double sectionStartMeters(int idx) =>
+    idx < sectionStarts.length ? sectionStarts[idx] : sectionStarts[2] + loopLength * (idx - 2);
+
 /// 지금까지 간 거리(m)로 몇 번째 구간인지 계산합니다. 0, 1, 2, 3(= 다시 달빛 갈대밭) ...
 int sectionIndexAt(double meters) {
   if (meters < sectionStarts[1]) return 0;

@@ -494,3 +494,108 @@ void drawStarHouse(Canvas c, double x, double y, double glow, double t, {double 
     c.drawLine(Offset(bx, y + 22), Offset(bx + sway, y + 6 - (i % 2) * 5), reed);
   }
 }
+
+// ---------- 두 번째 편지: 풍경과 방울 ----------
+
+/// 작은 놋쇠 방울. (x, y)는 매단 끈의 위쪽 끝이고, [rot]만큼 흔들립니다(0이면 똑바로 아래).
+/// [fish]가 있으면 풍경처럼 방울 아래에 물고기 모양 바람판을 답니다.
+void drawHangingBell(Canvas c, double x, double y, double rot, double alpha,
+    {double r = 5, bool fish = false, double glow = 0}) {
+  if (alpha <= 0) return;
+  c.save();
+  c.translate(x, y);
+  c.rotate(rot);
+  final line = Paint()
+    ..strokeWidth = math.max(.8, r * .14)
+    ..color = rgba(120, 90, 60, .9 * alpha);
+  final top = r * .7;
+  c.drawLine(Offset.zero, Offset(0, top), line);
+  if (glow > 0) drawGlow(c, 0, top + r * 1.1, r * 4.2, glow);
+  // 몸통: 위는 좁고 아래 테두리가 벌어진 종 모양.
+  final b = Path()
+    ..moveTo(-r * .5, top + r * .15)
+    ..quadraticBezierTo(-r * .62, top + r * 1.25, -r, top + r * 1.75)
+    ..lineTo(r, top + r * 1.75)
+    ..quadraticBezierTo(r * .62, top + r * 1.25, r * .5, top + r * .15)
+    ..quadraticBezierTo(0, top - r * .2, -r * .5, top + r * .15)
+    ..close();
+  c.drawPath(
+      b,
+      Paint()
+        ..shader = Gradient.linear(Offset(-r, 0), Offset(r, 0), [
+          rgba(150, 102, 48, alpha),
+          rgba(236, 196, 120, alpha),
+          rgba(126, 82, 38, alpha),
+        ], const [0, .42, 1]));
+  // 아래 테두리와 꼭지.
+  c.drawLine(Offset(-r, top + r * 1.75), Offset(r, top + r * 1.75),
+      Paint()
+        ..strokeWidth = math.max(1, r * .22)
+        ..strokeCap = StrokeCap.round
+        ..color = rgba(110, 70, 30, alpha));
+  c.drawCircle(Offset(0, top - r * .05), r * .2, Paint()..color = rgba(170, 120, 60, alpha));
+  if (fish) {
+    // 풍경 바람판: 끈 아래에 매달린 작은 물고기(머리가 위).
+    final fy = top + r * 1.75;
+    c.drawLine(Offset(0, fy), Offset(0, fy + r * 1.1), line);
+    final fc = rgba(126, 178, 160, alpha);
+    final cy = fy + r * 1.1 + r * .9;
+    c.drawOval(Rect.fromCenter(center: Offset(0, cy), width: r * .9, height: r * 1.8), Paint()..color = fc);
+    c.drawPath(
+        Path()
+          ..moveTo(0, cy + r * .7)
+          ..lineTo(-r * .55, cy + r * 1.45)
+          ..lineTo(r * .55, cy + r * 1.45)
+          ..close(),
+        Paint()..color = fc);
+    c.drawCircle(Offset(-r * .15, cy - r * .45), r * .1, Paint()..color = rgba(40, 60, 60, alpha));
+  }
+  c.restore();
+}
+
+/// 풍경 달린 배 장식: 뱃머리 쪽 작은 막대 끝에 매단 방울. [ang]은 화면 기준 흔들림 각도입니다.
+/// 배와 함께 기울도록 회전 중심([px], [py]) 기준으로 놓습니다.
+void drawBoatBell(Canvas c, double px, double py, double tilt, double alpha, double ang) {
+  if (alpha <= 0) return;
+  c.save();
+  c.translate(px, py);
+  c.rotate(tilt);
+  const tip = Offset(23, -9);
+  c.drawLine(const Offset(18, 2), tip,
+      Paint()
+        ..strokeWidth = 1.3
+        ..strokeCap = StrokeCap.round
+        ..color = rgba(150, 112, 70, alpha));
+  // 방울은 배가 기울어도 아래를 향하고, 흔들림만큼 더 돕니다.
+  drawHangingBell(c, tip.dx, tip.dy, ang - tilt, alpha, r: 3.4);
+  c.restore();
+}
+
+/// 연꽃 못 어귀의 처마 끝과 풍경. (hx, hy)는 처마 끝(풍경을 매단 곳), [w]는 화면 폭(처마는 오른쪽 끝에서 나옵니다).
+/// [lit]이면 소리를 되찾은 풍경이라 은은하게 빛납니다.
+void drawChimeEave(Canvas c, double hx, double hy, double w, double swing, bool lit) {
+  // 처마: 오른쪽 강둑에서 강 쪽으로 뻗고 끝이 살짝 들린 기와 지붕 모서리.
+  final roof = Path()
+    ..moveTo(w + 6, hy - 40)
+    ..quadraticBezierTo(hx + 30, hy - 30, hx - 6, hy - 10)
+    ..quadraticBezierTo(hx - 2, hy - 2, hx + 6, hy - 4)
+    ..quadraticBezierTo(hx + 34, hy - 14, w + 6, hy - 18)
+    ..close();
+  c.drawPath(roof, Paint()..color = const Color(0xFF26303C));
+  c.drawPath(
+      Path()
+        ..moveTo(hx - 6, hy - 10)
+        ..quadraticBezierTo(hx + 30, hy - 30, w + 6, hy - 40),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..color = const Color(0xFF8B9AAE));
+  // 서까래 끝(처마 아래 동그란 나무 끝).
+  final wood = Paint()..color = const Color(0xFF9C7448);
+  for (var i = 0; i < 4; i++) {
+    final x = hx + 14 + i * 13.0;
+    if (x > w) break;
+    c.drawCircle(Offset(x, hy - 9 - i * 2.6), 2.4, wood);
+  }
+  drawHangingBell(c, hx, hy - 4, swing, lit ? 1 : .85, r: 7, fish: true, glow: lit ? .35 : 0);
+}

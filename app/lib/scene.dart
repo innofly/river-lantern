@@ -12,8 +12,8 @@ import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle;
 
 import 'art.dart';
 import 'game.dart';
-import 'letters.dart' show decoStar;
-import 'paint.dart' show drawDeck, drawPillar, drawSailStar, drawWhirl;
+import 'letters.dart' show decoBell, decoStar;
+import 'paint.dart' show drawBoatBell, drawDeck, drawPillar, drawSailStar, drawWhirl;
 import 'theme.dart';
 
 /// 그리는 크기(논리 px). tool/prepare_art.py는 이 크기의 약 3배로 그림을 줄여 둡니다.
@@ -112,6 +112,7 @@ class Scene {
     if (fade) _banks(c, g, from, 1 - k);
     _props(c, g);
     g.drawHouse(c);
+    g.drawChime(c);
 
     for (final o in g.obs) {
       if (o.kind == Kind.whirl) drawWhirl(c, o.x, o.y, g.t, line: themes[o.look].whirl);
@@ -130,6 +131,7 @@ class Scene {
       }
     }
     _lanterns(c, g);
+    g.drawLanternBells(c, bob: (l) => math.sin(g.t * 2 + l.p) * 1.2);
     _boat(c, g, to, from, fade ? k : 1);
     for (final d in g.decks) {
       _deck(c, g, d);
@@ -380,6 +382,7 @@ class Scene {
     }
     // 별 편지호 장식: 돛 오른쪽 면의 별. 회전 중심은 배 그림과 같은 y + 4.
     if (g.deco.value == decoStar) drawSailStar(c, x, y + 4 + bob, tilt, a, img: _star);
+    if (g.deco.value == decoBell) drawBoatBell(c, x, y + 4 + bob, tilt, a, g.bellAng);
   }
 
   /// 레벨별 배 그림을 아직 읽지 못했을 때의 기본 배(테마 그림 + 공통 물살·촛불 빛).
@@ -403,6 +406,7 @@ class Scene {
     hull(to, a);
     if (k < 1 && from != to) hull(from, a * (1 - k));
     if (g.deco.value == decoStar) drawSailStar(c, x, y + 4, tilt, a, img: _star);
+    if (g.deco.value == decoBell) drawBoatBell(c, x, y + 4, tilt, a, g.bellAng);
   }
 
   void _deck(Canvas c, RiverGame g, Deck d) {

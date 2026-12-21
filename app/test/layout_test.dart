@@ -96,8 +96,39 @@ void main() {
         await check('플레이(별 편지호)');
         game.pause();
         game.toMenu();
-        await check('메뉴(장식 켜기)');
-        expect(find.text('${firstLetter.reward} 장식'), findsOneWidget);
+        await check('메뉴(장식 고르기)');
+        expect(find.text(firstLetter.reward), findsOneWidget);
+
+        // 첫 답장을 읽으면 두 번째 편지가 옵니다 → 연꽃 못의 방울 등불 → 답장 → 뱃머리 방울
+        await tap('편지 한 통이 와 있어요');
+        expect(find.text(secondLetter.title), findsOneWidget);
+        await check('두 번째 편지');
+        await tap('접어 두기');
+        game.start();
+        expect(game.runLetter, 1);
+        game.bells.value = 2;
+        await check('플레이(방울 2/3)');
+        game.bells.value = secondLetter.goal;
+        game.store.setLetterProgress(1, secondLetter.goal);
+        game.phase.value = Phase.over;
+        await check('게임 오버(풍경 소리)');
+        expect(find.text(secondLetter.doneText), findsOneWidget);
+        await tap('다시 하기');
+        expect(find.text('답장이 왔어요'), findsOneWidget);
+        await check('두 번째 답장');
+        await tap(secondLetter.go);
+        expect(game.deco.value, decoBell);
+        game.pause();
+        game.toMenu();
+        await check('메뉴(장식 셋)');
+        await tap(firstLetter.reward);
+        expect(game.deco.value, decoStar);
+        await tap('없음');
+        expect(game.deco.value, '');
+        await tap(secondLetter.title);
+        expect(find.text('답장'), findsOneWidget); // 다 읽은 편지는 답장까지 함께 보입니다
+        await check('읽은 편지 다시 보기');
+        await tap('접어 두기');
 
         // 강폭은 넓은 화면에서도 최대값을 넘지 않는다
         expect(game.W - 2 * game.bank, lessThanOrEqualTo(maxRiver + .001));
