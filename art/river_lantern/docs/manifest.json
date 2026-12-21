@@ -1,0 +1,527 @@
+[
+  {
+    "path": "common/digits/0.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 1634
+  },
+  {
+    "path": "common/digits/1.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 809
+  },
+  {
+    "path": "common/digits/2.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 1382
+  },
+  {
+    "path": "common/digits/3.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 1383
+  },
+  {
+    "path": "common/digits/4.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 1286
+  },
+  {
+    "path": "common/digits/5.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 1470
+  },
+  {
+    "path": "common/digits/6.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 1746
+  },
+  {
+    "path": "common/digits/7.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 1115
+  },
+  {
+    "path": "common/digits/8.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 1683
+  },
+  {
+    "path": "common/digits/9.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 1752
+  },
+  {
+    "path": "common/digits/multiply.png",
+    "width": 88,
+    "height": 144,
+    "transparent": true,
+    "bytes": 601
+  },
+  {
+    "path": "common/fx/firefly.png",
+    "width": 112,
+    "height": 112,
+    "transparent": true,
+    "bytes": 10058
+  },
+  {
+    "path": "common/fx/foam.png",
+    "width": 422,
+    "height": 197,
+    "transparent": true,
+    "bytes": 73394
+  },
+  {
+    "path": "common/fx/glow.png",
+    "width": 384,
+    "height": 384,
+    "transparent": true,
+    "bytes": 45113
+  },
+  {
+    "path": "common/fx/reflection.png",
+    "width": 297,
+    "height": 220,
+    "transparent": true,
+    "bytes": 57632
+  },
+  {
+    "path": "common/fx/ripple.png",
+    "width": 456,
+    "height": 110,
+    "transparent": true,
+    "bytes": 39494
+  },
+  {
+    "path": "common/fx/wake.png",
+    "width": 457,
+    "height": 220,
+    "transparent": true,
+    "bytes": 74717
+  },
+  {
+    "path": "common/ui/best_label.png",
+    "width": 152,
+    "height": 68,
+    "transparent": true,
+    "bytes": 1483
+  },
+  {
+    "path": "common/ui/chain_label.png",
+    "width": 152,
+    "height": 80,
+    "transparent": true,
+    "bytes": 2059
+  },
+  {
+    "path": "common/ui/life_off.png",
+    "width": 156,
+    "height": 120,
+    "transparent": true,
+    "bytes": 1472
+  },
+  {
+    "path": "common/ui/life_on.png",
+    "width": 156,
+    "height": 120,
+    "transparent": true,
+    "bytes": 1490
+  },
+  {
+    "path": "common/ui/pause.png",
+    "width": 128,
+    "height": 128,
+    "transparent": true,
+    "bytes": 794
+  },
+  {
+    "path": "common/ui/resume.png",
+    "width": 128,
+    "height": 128,
+    "transparent": true,
+    "bytes": 842
+  },
+  {
+    "path": "common/ui/score_label.png",
+    "width": 152,
+    "height": 68,
+    "transparent": true,
+    "bytes": 1517
+  },
+  {
+    "path": "common/ui/sound_off.png",
+    "width": 128,
+    "height": 128,
+    "transparent": true,
+    "bytes": 1926
+  },
+  {
+    "path": "common/ui/sound_on.png",
+    "width": 128,
+    "height": 128,
+    "transparent": true,
+    "bytes": 1763
+  },
+  {
+    "path": "common/ui/timer_fill.png",
+    "width": 240,
+    "height": 20,
+    "transparent": true,
+    "bytes": 467
+  },
+  {
+    "path": "common/ui/timer_track.png",
+    "width": 240,
+    "height": 20,
+    "transparent": true,
+    "bytes": 466
+  },
+  {
+    "path": "common/ui/title.png",
+    "width": 424,
+    "height": 120,
+    "transparent": true,
+    "bytes": 4472
+  },
+  {
+    "path": "festival/bank_left.png",
+    "width": 163,
+    "height": 1774,
+    "transparent": true,
+    "bytes": 438298
+  },
+  {
+    "path": "festival/bank_right.png",
+    "width": 176,
+    "height": 1774,
+    "transparent": true,
+    "bytes": 525819
+  },
+  {
+    "path": "festival/boat.png",
+    "width": 452,
+    "height": 341,
+    "transparent": true,
+    "bytes": 175459
+  },
+  {
+    "path": "festival/bridge.png",
+    "width": 2144,
+    "height": 324,
+    "transparent": true,
+    "bytes": 711817
+  },
+  {
+    "path": "festival/button.png",
+    "width": 160,
+    "height": 160,
+    "transparent": true,
+    "bytes": 4079
+  },
+  {
+    "path": "festival/combo_panel.png",
+    "width": 288,
+    "height": 192,
+    "transparent": true,
+    "bytes": 3100
+  },
+  {
+    "path": "festival/hanok.png",
+    "width": 456,
+    "height": 460,
+    "transparent": true,
+    "bytes": 401362
+  },
+  {
+    "path": "festival/hud.png",
+    "width": 1560,
+    "height": 192,
+    "transparent": true,
+    "bytes": 3551
+  },
+  {
+    "path": "festival/lantern.png",
+    "width": 261,
+    "height": 314,
+    "transparent": true,
+    "bytes": 143190
+  },
+  {
+    "path": "festival/lives_panel.png",
+    "width": 404,
+    "height": 128,
+    "transparent": true,
+    "bytes": 2917
+  },
+  {
+    "path": "festival/log.png",
+    "width": 582,
+    "height": 135,
+    "transparent": true,
+    "bytes": 165798
+  },
+  {
+    "path": "festival/maple.png",
+    "width": 490,
+    "height": 425,
+    "transparent": true,
+    "bytes": 275534
+  },
+  {
+    "path": "festival/persimmon.png",
+    "width": 479,
+    "height": 391,
+    "transparent": true,
+    "bytes": 268585
+  },
+  {
+    "path": "festival/rock.png",
+    "width": 323,
+    "height": 262,
+    "transparent": true,
+    "bytes": 123177
+  },
+  {
+    "path": "festival/stone_lamp.png",
+    "width": 290,
+    "height": 377,
+    "transparent": true,
+    "bytes": 179528
+  },
+  {
+    "path": "festival/water.png",
+    "width": 941,
+    "height": 1672,
+    "transparent": false,
+    "bytes": 1256909
+  },
+  {
+    "path": "hanji/bank_left.png",
+    "width": 123,
+    "height": 1774,
+    "transparent": true,
+    "bytes": 287066
+  },
+  {
+    "path": "hanji/bank_right.png",
+    "width": 112,
+    "height": 1774,
+    "transparent": true,
+    "bytes": 343512
+  },
+  {
+    "path": "hanji/boat.png",
+    "width": 478,
+    "height": 379,
+    "transparent": true,
+    "bytes": 258826
+  },
+  {
+    "path": "hanji/button.png",
+    "width": 160,
+    "height": 160,
+    "transparent": true,
+    "bytes": 4157
+  },
+  {
+    "path": "hanji/combo_panel.png",
+    "width": 288,
+    "height": 192,
+    "transparent": true,
+    "bytes": 3001
+  },
+  {
+    "path": "hanji/hud.png",
+    "width": 1560,
+    "height": 192,
+    "transparent": true,
+    "bytes": 4306
+  },
+  {
+    "path": "hanji/lantern.png",
+    "width": 303,
+    "height": 381,
+    "transparent": true,
+    "bytes": 222759
+  },
+  {
+    "path": "hanji/lily_pads.png",
+    "width": 404,
+    "height": 389,
+    "transparent": true,
+    "bytes": 325895
+  },
+  {
+    "path": "hanji/lives_panel.png",
+    "width": 404,
+    "height": 128,
+    "transparent": true,
+    "bytes": 2943
+  },
+  {
+    "path": "hanji/log.png",
+    "width": 573,
+    "height": 163,
+    "transparent": true,
+    "bytes": 221365
+  },
+  {
+    "path": "hanji/lotus_coral.png",
+    "width": 419,
+    "height": 317,
+    "transparent": true,
+    "bytes": 242627
+  },
+  {
+    "path": "hanji/lotus_peach.png",
+    "width": 353,
+    "height": 320,
+    "transparent": true,
+    "bytes": 194922
+  },
+  {
+    "path": "hanji/paper_ripple.png",
+    "width": 514,
+    "height": 173,
+    "transparent": true,
+    "bytes": 84122
+  },
+  {
+    "path": "hanji/rock.png",
+    "width": 403,
+    "height": 321,
+    "transparent": true,
+    "bytes": 247153
+  },
+  {
+    "path": "hanji/water.png",
+    "width": 910,
+    "height": 1728,
+    "transparent": false,
+    "bytes": 1826077
+  },
+  {
+    "path": "moonlight/bank_left.png",
+    "width": 174,
+    "height": 1774,
+    "transparent": true,
+    "bytes": 355339
+  },
+  {
+    "path": "moonlight/bank_right.png",
+    "width": 139,
+    "height": 1774,
+    "transparent": true,
+    "bytes": 280571
+  },
+  {
+    "path": "moonlight/boat.png",
+    "width": 460,
+    "height": 354,
+    "transparent": true,
+    "bytes": 238963
+  },
+  {
+    "path": "moonlight/button.png",
+    "width": 160,
+    "height": 160,
+    "transparent": true,
+    "bytes": 4093
+  },
+  {
+    "path": "moonlight/combo_panel.png",
+    "width": 288,
+    "height": 192,
+    "transparent": true,
+    "bytes": 3014
+  },
+  {
+    "path": "moonlight/hud.png",
+    "width": 1560,
+    "height": 192,
+    "transparent": true,
+    "bytes": 3580
+  },
+  {
+    "path": "moonlight/lantern.png",
+    "width": 302,
+    "height": 366,
+    "transparent": true,
+    "bytes": 233013
+  },
+  {
+    "path": "moonlight/lives_panel.png",
+    "width": 404,
+    "height": 128,
+    "transparent": true,
+    "bytes": 2912
+  },
+  {
+    "path": "moonlight/log.png",
+    "width": 576,
+    "height": 136,
+    "transparent": true,
+    "bytes": 187604
+  },
+  {
+    "path": "moonlight/lotus.png",
+    "width": 366,
+    "height": 381,
+    "transparent": true,
+    "bytes": 181060
+  },
+  {
+    "path": "moonlight/moon_reflection.png",
+    "width": 441,
+    "height": 388,
+    "transparent": true,
+    "bytes": 186017
+  },
+  {
+    "path": "moonlight/reeds.png",
+    "width": 362,
+    "height": 549,
+    "transparent": true,
+    "bytes": 265413
+  },
+  {
+    "path": "moonlight/rock.png",
+    "width": 368,
+    "height": 273,
+    "transparent": true,
+    "bytes": 194764
+  },
+  {
+    "path": "moonlight/water.png",
+    "width": 910,
+    "height": 1728,
+    "transparent": false,
+    "bytes": 1800564
+  },
+  {
+    "path": "moonlight/willow.png",
+    "width": 431,
+    "height": 553,
+    "transparent": true,
+    "bytes": 425775
+  }
+]

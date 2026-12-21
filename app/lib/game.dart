@@ -6,10 +6,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle, Shadow;
 import 'package:flutter/services.dart';
 
+import 'art.dart';
 import 'level.dart';
 import 'paint.dart';
+import 'scene.dart';
 import 'sound.dart';
 import 'store.dart';
+import 'theme.dart';
 
 /// 게임 진행 상태.
 enum Phase { menu, play, pause, crash, over }
@@ -92,6 +95,9 @@ class Obstacle {
   bool judged = false;
 
   bool get isRect => kind == Kind.log || kind == Kind.pillar;
+
+  /// 그림 테마(ThemeId 순서). 나올 때의 구간 테마로 그려서, 구간이 바뀌어도 이미 떠 있는 물체 모양이 갑자기 바뀌지 않습니다.
+  int look = 0;
 }
 
 class Deck {
@@ -104,6 +110,21 @@ class Lantern {
   Lantern(this.x, this.y, this.p) : base = x;
   double x, y, p, base;
   bool done = false;
+
+  /// 그림 테마([Obstacle.look] 참고).
+  int look = 0;
+}
+
+/// 강둑에 따로 놓는 그림 장식(버드나무, 연꽃, 한옥 등). 화면 아래로 나가면 위에서 그때 구간의 장식으로 다시 나옵니다.
+class Prop {
+  Prop(this.y, this.side);
+  double y, phase = 0;
+
+  /// -1 왼쪽 강둑, 1 오른쪽 강둑.
+  final int side;
+
+  /// 테마 순서와 그 테마의 장식 순서(theme.dart).
+  int theme = 0, spec = 0;
 }
 
 class Ripple {
@@ -123,7 +144,7 @@ class Streak {
   final double l, a, s;
 }
 
-/// 강둑 장식 하나(갈대, 대나무, 축제 등불). 화면 아래로 나가면 위에서 새 구간 모양으로 다시 나옵니다.
+/// 그림 파일이 없을 때 코드로 그리는 강둑 장식 하나(갈대, 연꽃 줄기, 축제 등불). 화면 아래로 나가면 위에서 새 구간 모양으로 다시 나옵니다.
 class DecorItem {
   DecorItem(this.y, this.o, this.h, this.n, this.c, this.style);
   double y, o, h, c;
@@ -146,13 +167,18 @@ class Popup {
 
 class RiverGame extends FlameGame {
   /// [seed]를 주면 패턴 순서가 늘 같습니다(테스트용).
-  RiverGame(this.store, this.sfx, {int? seed}) : _rng = math.Random(seed) {
+  /// [art]가 없으면(테스트 등) 그림 파일 대신 코드로 그립니다. 게임 진행은 똑같습니다.
+  RiverGame(this.store, this.sfx, {int? seed, this.art})
+      : _rng = math.Random(seed),
+        _scene = art == null ? null : Scene(art) {
     diff = diffs[store.diff] ?? diffs['normal']!;
     best.value = store.best(diff.id);
   }
 
   final Store store;
   final Sfx sfx;
+  final Art? art;
+  final Scene? _scene;
   /// 게임 진행용 난수(패턴 선택, 반전, 위치). 물결이나 불꽃 같은 꾸밈용 난수와 나눠 두어,
   /// 화면 크기나 갱신 빈도가 달라도 같은 [seed]면 같은 순서로 장애물이 나옵니다.
   final math.Random _rng;
@@ -184,6 +210,9 @@ class RiverGame extends FlameGame {
   final best = ValueNotifier(0);
   final lives = ValueNotifier(maxLives);
 
+  /// 지금 구간의 화면 테마 순서(theme.dart). 상단 점수판이 이 값을 보고 테마를 바꿉니다.
+  final look = ValueNotifier(0);
+
   late Diff diff;
   String cause = 'rock';
   bool newBest = false;
@@ -205,6 +234,9 @@ class RiverGame extends FlameGame {
   Section get section => sections[secIdx % sections.length];
   int get tier => math.min(secIdx, 2);
   Section _fromSection = sections[0];
+  Section get fromSection => _fromSection;
+  RiverTheme get theme => themes[section.theme.index];
+  RiverTheme get fromTheme => themes[_fromSection.theme.index];
   double secK = 1, bannerT = 0;
   TextPainter? _banner;
 
@@ -216,6 +248,7 @@ class RiverGame extends FlameGame {
   List<Streak> streaks = [];
   List<DecorItem> decorL = [], decorR = [];
   List<Fly> flies = [];
+  List<Prop> props = [];
   List<Popup> popups = [];
   Paint? _water;
   double _waterK = -1;
@@ -245,6 +278,7 @@ class RiverGame extends FlameGame {
     ];
     decorL = _fillDecor();
     decorR = _fillDecor();
+    props = [for (final side in const [-1, 1]) ..._fillProps(side)];
     flies = [
       for (var i = 0; i < 9; i++)
         Fly(_fx.nextBool() ? rnd(0, bank + 20) : rnd(W - bank - 20, W), rnd(0, H), rnd(0, 6), rnd(.3, .9))
@@ -295,6 +329,29 @@ class RiverGame extends FlameGame {
     sparks = [];
     boatX = lane(boatX);
     boatTx = lane(boatTx);
+  }
+
+  List<Prop> _fillProps(int side) {
+    final a = <Prop>[];
+    for (var y = H + 120 - rnd(0, 120); y > -160; y -= rnd(120, 240)) {
+      a.add(_rollProp(Prop(y, side)));
+    }
+    return a;
+  }
+
+  Prop _rollProp(Prop p) {
+    final th = section.theme.index;
+    final specs = themes[th].props;
+    var roll = _fx.nextInt(specs.fold(0, (s, e) => s + e.weight));
+    var i = 0;
+    while (roll >= specs[i].weight) {
+      roll -= specs[i].weight;
+      i++;
+    }
+    return p
+      ..theme = th
+      ..spec = i
+      ..phase = rnd(0, 6);
   }
 
   List<DecorItem> _fillDecor() {
@@ -394,12 +451,16 @@ class RiverGame extends FlameGame {
   void _enterSection(int idx, {bool announce = true}) {
     _fromSection = announce ? section : sections[idx % sections.length];
     secIdx = idx;
+    look.value = section.theme.index;
     secK = announce ? 0 : 1;
     _waterK = -1;
     if (!announce) {
       bannerT = 0;
       for (final d in [...decorL, ...decorR]) {
         d.style = section.decor;
+      }
+      for (final p in props) {
+        _rollProp(p);
       }
       return;
     }
@@ -441,6 +502,7 @@ class RiverGame extends FlameGame {
   void spawnPattern(Pattern p, {bool? mirror, double? randomX}) {
     final flip = mirror ?? _rng.nextBool();
     final rx = _roll(.15, .85);
+    final o0 = obs.length, l0 = lans.length;
     randomX ??= rx;
     final rw = W - 2 * bank;
     for (final it in p.items) {
@@ -465,6 +527,12 @@ class RiverGame extends FlameGame {
         case ItemType.deck:
           decks.add(Deck(y - 20, 40));
       }
+    }
+    for (var i = o0; i < obs.length; i++) {
+      obs[i].look = section.theme.index;
+    }
+    for (var i = l0; i < lans.length; i++) {
+      lans[i].look = section.theme.index;
     }
     lastPattern = p.name;
     final gap = math.max(105, 230 - t * 1.1) * diff.sp;
@@ -572,6 +640,19 @@ class RiverGame extends FlameGame {
       if (d.y > H + 60) {
         d.y -= H + 120;
         _rerollDecor(d);
+      }
+    }
+    for (final p in props) {
+      p.y += v;
+    }
+    for (final p in props) {
+      if (p.y > H + 150) {
+        var top = 0.0;
+        for (final q in props) {
+          if (q.side == p.side && q.y < top) top = q.y;
+        }
+        p.y = math.min(top, 0) - rnd(120, 240);
+        _rollProp(p);
       }
     }
     for (final r in rips) {
@@ -784,6 +865,15 @@ class RiverGame extends FlameGame {
     return _water!;
   }
 
+  /// 배의 그릴 위치, 기울기, 투명도. 부딪혀 가라앉는 중이거나 무적으로 깜빡일 때를 반영합니다.
+  (double x, double y, double tilt, double alpha) boatPose() {
+    if (phase.value == Phase.crash) {
+      return (boatX, boatY + crashT * 10, tilt + crashT * 1.4, math.max(0, 1 - crashT * .9));
+    }
+    final blink = !debugGod && inv > 0 && (inv * 8).floor().isOdd;
+    return (boatX, boatY + math.sin(t * 3) * 1.5, tilt + math.sin(t * 2.2) * .03, blink ? .3 : 1);
+  }
+
   @override
   void render(Canvas canvas) {
     final c = canvas;
@@ -791,6 +881,43 @@ class RiverGame extends FlameGame {
     c.save();
     c.clipRect(Rect.fromLTWH(0, 0, W, H));
     if (shake > 0) c.translate(rnd(-shake, shake), rnd(-shake, shake));
+    final scene = _scene;
+    if (scene != null) {
+      scene.drawWorld(c, this);
+    } else {
+      _drawWorldPlain(c);
+    }
+    final kp = Paint();
+    for (final s in sparks) {
+      kp.color = s.color.withValues(alpha: s.life.clamp(0, 1).toDouble());
+      c.drawCircle(Offset(s.x, s.y), 2.4, kp);
+    }
+    for (final p in popups) {
+      // 글자 크기만 한 작은 레이어로 투명도를 줍니다. 화면 전체 레이어보다 훨씬 가볍습니다.
+      final r = Rect.fromCenter(center: Offset(p.x, p.y), width: p.tp.width + 16, height: p.tp.height + 16);
+      c.saveLayer(r, Paint()..color = rgba(0, 0, 0, p.life.clamp(0, 1).toDouble()));
+      p.tp.paint(c, Offset(p.x - p.tp.width / 2, p.y - p.tp.height / 2));
+      c.restore();
+    }
+    c.restore();
+    _drawBanner(c);
+    if (phase.value == Phase.play && chain >= 2) {
+      scene != null
+          ? scene.drawChainBadge(c, this)
+          : drawChainBadge(c, W, chain, mult, chainT / chainWindow);
+    }
+    if (flash > 0) {
+      c.drawRect(
+          Rect.fromLTWH(0, 0, W, H),
+          Paint()
+            ..shader = Gradient.radial(Offset(W / 2, H / 2), math.max(W, H) * .75,
+                [const Color(0x00E5432F), rgba(229, 67, 47, .55 * flash)], const [.4, 1]));
+    }
+    super.render(c);
+  }
+
+  /// 그림 파일 없이 코드로만 그리는 강(테스트와 그림을 못 읽었을 때).
+  void _drawWorldPlain(Canvas c) {
     c.drawRect(Rect.fromLTWH(-10, -10, W + 20, H + 20), _waterPaint());
     drawMoonShimmer(c, W, H, t, bank);
     final sp = Paint()
@@ -825,12 +952,8 @@ class RiverGame extends FlameGame {
     for (final l in lans) {
       drawLantern(c, l.x, l.y, 1, t + l.p);
     }
-    if (phase.value == Phase.crash) {
-      drawBoat(c, boatX, boatY + crashT * 10, tilt + crashT * 1.4, math.max(0, 1 - crashT * .9), t);
-    } else {
-      final blink = !debugGod && inv > 0 && (inv * 8).floor().isOdd;
-      drawBoat(c, boatX, boatY + math.sin(t * 3) * 1.5, tilt + math.sin(t * 2.2) * .03, blink ? .3 : 1, t);
-    }
+    final (bx, by, bt, ba) = boatPose();
+    drawBoat(c, bx, by, bt, ba, t);
     for (final d in decks) {
       drawDeck(c, W, d.y, d.h, t);
     }
@@ -841,27 +964,6 @@ class RiverGame extends FlameGame {
       drawGlow(c, f.x, f.y, 7, a);
       c.drawRect(Rect.fromLTWH(f.x - 1, f.y - 1, 2, 2), Paint()..color = rgba(255, 243, 176, a));
     }
-    final kp = Paint();
-    for (final s in sparks) {
-      kp.color = s.color.withValues(alpha: s.life.clamp(0, 1).toDouble());
-      c.drawCircle(Offset(s.x, s.y), 2.4, kp);
-    }
-    for (final p in popups) {
-      c.saveLayer(null, Paint()..color = rgba(0, 0, 0, p.life.clamp(0, 1).toDouble()));
-      p.tp.paint(c, Offset(p.x - p.tp.width / 2, p.y - p.tp.height / 2));
-      c.restore();
-    }
-    c.restore();
-    _drawBanner(c);
-    if (phase.value == Phase.play && chain >= 2) drawChainBadge(c, W, chain, mult, chainT / chainWindow);
-    if (flash > 0) {
-      c.drawRect(
-          Rect.fromLTWH(0, 0, W, H),
-          Paint()
-            ..shader = Gradient.radial(Offset(W / 2, H / 2), math.max(W, H) * .75,
-                [const Color(0x00E5432F), rgba(229, 67, 47, .55 * flash)], const [.4, 1]));
-    }
-    super.render(c);
   }
 
   void _drawBanner(Canvas c) {
@@ -869,10 +971,10 @@ class RiverGame extends FlameGame {
     if (tp == null || bannerT <= 0) return;
     final shown = 2.6 - bannerT;
     final a = (shown < .4 ? shown / .4 : (bannerT < .6 ? bannerT / .6 : 1.0)).clamp(0, 1).toDouble();
-    c.saveLayer(null, Paint()..color = rgba(0, 0, 0, a));
     final y = H * .2 - (1 - a) * 10;
-    final r = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(W / 2, y), width: tp.width + 44, height: tp.height + 20), const Radius.circular(16));
+    final box = Rect.fromCenter(center: Offset(W / 2, y), width: tp.width + 44, height: tp.height + 20);
+    c.saveLayer(box.inflate(4), Paint()..color = rgba(0, 0, 0, a));
+    final r = RRect.fromRectAndRadius(box, const Radius.circular(16));
     c.drawRRect(r, Paint()..color = const Color(0x9906121B));
     tp.paint(c, Offset(W / 2 - tp.width / 2, y - tp.height / 2));
     c.restore();

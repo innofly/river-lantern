@@ -197,8 +197,8 @@ void drawBanks(Canvas c, double w, double h, double bank, double flow, double t,
         switch (d.style) {
           case Decor.reeds:
             _reeds(c, d, base, dir, t);
-          case Decor.bamboo:
-            _bamboo(c, d, base, dir, t);
+          case Decor.pond:
+            _pondStems(c, d, base, dir, t);
           case Decor.festival:
             _festival(c, d, base, dir, t, bank);
         }
@@ -234,9 +234,9 @@ void _reeds(Canvas c, DecorItem r, double base, int dir, double t) {
   }
 }
 
-/// 대나무: 강 쪽으로 살짝 기운 굵은 줄기에 마디와 잎.
-void _bamboo(Canvas c, DecorItem d, double base, int dir, double t) {
-  if (d.c < .35) return; // 대나무는 듬성듬성
+/// 연꽃 못(그림 파일이 없을 때): 강 쪽으로 살짝 기운 줄기와 잎.
+void _pondStems(Canvas c, DecorItem d, double base, int dir, double t) {
+  if (d.c < .35) return; // 듬성듬성
   final sway = math.sin(t * 1.2 + d.o) * 2;
   final len = d.h * 1.6;
   final top = Offset(base + (-dir) * 8 + sway, d.y - len);
@@ -262,7 +262,7 @@ void _bamboo(Canvas c, DecorItem d, double base, int dir, double t) {
   }
 }
 
-/// 마을 축제: 강둑의 작은 집 불빛과 장대에 매단 등.
+/// 가을 축제(그림 파일이 없을 때): 강둑의 작은 집 불빛과 장대에 매단 등.
 void _festival(Canvas c, DecorItem d, double base, int dir, double t, double bank) {
   if (d.c < .3) {
     // 집: 지붕과 불 켜진 창문
@@ -295,7 +295,7 @@ void _festival(Canvas c, DecorItem d, double base, int dir, double t, double ban
 }
 
 /// 소용돌이: 가운데가 어둡고 물결이 빙글빙글 도는 원.
-void drawWhirl(Canvas c, double x, double y, double t) {
+void drawWhirl(Canvas c, double x, double y, double t, {Color line = const Color(0xFFC8E8FF)}) {
   c.drawCircle(
       Offset(x, y),
       58,
@@ -310,7 +310,7 @@ void drawWhirl(Canvas c, double x, double y, double t) {
     final a0 = -t * (3.2 - i * .5) + i * 1.7;
     p
       ..strokeWidth = 2.2 - i * .3
-      ..color = rgba(200, 232, 255, .5 - i * .09);
+      ..color = line.withValues(alpha: .5 - i * .09);
     c.drawArc(Rect.fromCircle(center: Offset(x, y), radius: r), a0, 2.4, false, p);
     c.drawArc(Rect.fromCircle(center: Offset(x, y), radius: r), a0 + math.pi, 1.6, false, p);
   }
@@ -318,13 +318,13 @@ void drawWhirl(Canvas c, double x, double y, double t) {
 }
 
 /// 다리 기둥: 물 위로 보이는 돌기둥과 물살.
-void drawPillar(Canvas c, double x, double y, double w, double h, double t) {
+void drawPillar(Canvas c, double x, double y, double w, double h, double t, {Color stone = const Color(0xFF6B6974)}) {
   c.drawRect(Rect.fromLTWH(x + 4, y + 6, w, h), Paint()..color = rgba(0, 0, 0, .3));
-  c.drawRect(Rect.fromLTWH(x, y, w, h), Paint()..color = const Color(0xFF4F4D57));
-  c.drawRect(Rect.fromLTWH(x, y, w * .45, h), Paint()..color = const Color(0xFF6B6974));
+  c.drawRect(Rect.fromLTWH(x, y, w, h), Paint()..color = Color.lerp(stone, const Color(0xFF000000), .26)!);
+  c.drawRect(Rect.fromLTWH(x, y, w * .45, h), Paint()..color = stone);
   final line = Paint()
     ..strokeWidth = 1
-    ..color = const Color(0xFF3B3A42);
+    ..color = Color.lerp(stone, const Color(0xFF000000), .45)!;
   for (var k = 1; k < 4; k++) {
     c.drawLine(Offset(x, y + h * k / 4), Offset(x + w, y + h * k / 4), line);
   }

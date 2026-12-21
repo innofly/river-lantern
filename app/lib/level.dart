@@ -1,5 +1,8 @@
-// 장애물 패턴과 구간(갈대밭, 대나무 숲, 마을 축제) 정의.
+// 장애물 패턴과 구간(달빛 갈대밭, 연꽃 못, 가을 축제) 정의.
 import 'dart:ui';
+import 'theme.dart' show ThemeId;
+
+export 'theme.dart' show ThemeId;
 
 /// 패턴 안의 물체 하나.
 ///
@@ -45,7 +48,7 @@ class Pattern {
 
   final String name;
 
-  /// 이 단계(0 갈대밭, 1 대나무 숲, 2 마을 축제)부터 나옵니다.
+  /// 이 단계(0 달빛 갈대밭, 1 연꽃 못, 2 가을 축제)부터 나옵니다.
   final int tier;
   final int weight;
 
@@ -55,7 +58,7 @@ class Pattern {
 }
 
 const patterns = <Pattern>[
-  // ---- 갈대밭 (처음부터) ----
+  // ---- 달빛 갈대밭 (처음부터) ----
   Pattern('바위 하나', 0, 3, 40, [Item.rock(-1, 0, 20)]),
   Pattern('넓은 문', 0, 2, 40, [Item.rock(.14, 0), Item.rock(.86, 0), Item.lantern(.5, 0)]),
   Pattern('등불 사선', 0, 2, 170, [
@@ -69,7 +72,7 @@ const patterns = <Pattern>[
   ]),
   Pattern('엇갈린 바위', 0, 1, 100, [Item.rock(.3, 0, 20), Item.lantern(.72, 0), Item.rock(.7, 95, 20)]),
 
-  // ---- 대나무 숲부터 ----
+  // ---- 연꽃 못부터 ----
   Pattern('통나무 슬라럼', 1, 2, 150, [
     Item.log(.3, 0, .5), Item.lantern(.85, 0),
     Item.log(.7, 140, .5), Item.lantern(.15, 140),
@@ -85,7 +88,7 @@ const patterns = <Pattern>[
   ]),
   Pattern('소용돌이와 통나무', 1, 1, 120, [Item.whirl(.28, 0), Item.log(.75, 120, .35)]),
 
-  // ---- 마을 축제부터 ----
+  // ---- 가을 축제부터 ----
   Pattern('돌다리', 2, 2, 60, [
     Item.deck(0), Item.pillar(.08, 0), Item.pillar(.5, 0), Item.pillar(.92, 0),
     Item.lantern(.29, 15), Item.lantern(.71, 15),
@@ -97,13 +100,16 @@ const patterns = <Pattern>[
   ]),
 ];
 
-/// 강둑 장식 종류.
-enum Decor { reeds, bamboo, festival }
+/// 그림 파일이 없을 때(테스트 등) 코드로 그리는 강둑 장식 종류.
+enum Decor { reeds, pond, festival }
 
 class Section {
-  const Section(this.name, this.decor, this.water, this.bank, this.shore);
+  const Section(this.name, this.theme, this.decor, this.water, this.bank, this.shore);
 
   final String name;
+
+  /// 이 구간의 화면 테마(theme.dart).
+  final ThemeId theme;
   final Decor decor;
 
   /// 강물 위·가운데·아래 색.
@@ -112,11 +118,11 @@ class Section {
 }
 
 const sections = <Section>[
-  Section('갈대밭', Decor.reeds, [Color(0xFF0B2638), Color(0xFF0F3147), Color(0xFF0A2233)], Color(0xFF0C1D17),
+  Section('달빛 갈대밭', ThemeId.moonlight, Decor.reeds, [Color(0xFF0B2638), Color(0xFF0F3147), Color(0xFF0A2233)], Color(0xFF0C1D17),
       Color(0x3896BEAA)),
-  Section('대나무 숲', Decor.bamboo, [Color(0xFF0A2A2E), Color(0xFF0E3A3A), Color(0xFF092427)], Color(0xFF0A1A12),
+  Section('연꽃 못', ThemeId.hanji, Decor.pond, [Color(0xFF0A2A2E), Color(0xFF0E3A3A), Color(0xFF092427)], Color(0xFF0A1A12),
       Color(0x3896C8A0)),
-  Section('마을 축제', Decor.festival, [Color(0xFF181A38), Color(0xFF22264A), Color(0xFF131530)], Color(0xFF1B1410),
+  Section('가을 축제', ThemeId.festival, Decor.festival, [Color(0xFF181A38), Color(0xFF22264A), Color(0xFF131530)], Color(0xFF1B1410),
       Color(0x40D2AA82)),
 ];
 
@@ -124,7 +130,7 @@ const sections = <Section>[
 const sectionStarts = [0.0, 300.0, 650.0];
 const loopLength = 400.0;
 
-/// 지금까지 간 거리(m)로 몇 번째 구간인지 계산합니다. 0, 1, 2, 3(= 다시 갈대밭) ...
+/// 지금까지 간 거리(m)로 몇 번째 구간인지 계산합니다. 0, 1, 2, 3(= 다시 달빛 갈대밭) ...
 int sectionIndexAt(double meters) {
   if (meters < sectionStarts[1]) return 0;
   if (meters < sectionStarts[2]) return 1;

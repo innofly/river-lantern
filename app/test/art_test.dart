@@ -1,0 +1,74 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flame/game.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:river_lantern/art.dart';
+import 'package:river_lantern/game.dart';
+import 'package:river_lantern/level.dart';
+import 'package:river_lantern/sound.dart';
+import 'package:river_lantern/store.dart';
+import 'package:river_lantern/theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('필요한 그림 파일이 모두 있고 pubspec 에 등록된 폴더 안에 있다', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    for (final p in allArtPaths()) {
+      expect(File(p).existsSync(), isTrue, reason: '$p 가 없음');
+      final folder = p.substring(0, p.lastIndexOf('/') + 1);
+      expect(pubspec.contains('- $folder'), isTrue, reason: '$folder 가 pubspec 에 없음');
+    }
+  });
+
+  test('테마 3개가 구간 3개와 짝지어져 있다', () {
+    expect(themes.length, ThemeId.values.length);
+    for (var i = 0; i < themes.length; i++) {
+      expect(themes[i].id.index, i);
+    }
+    expect(sections.map((s) => s.theme).toSet(), ThemeId.values.toSet());
+  });
+
+  testWidgets('모든 그림을 읽고, 세 테마를 여러 화면 크기에서 오류 없이 그린다', (tester) async {
+    final art = (await tester.runAsync(Art.load))!;
+    expect(art.count, allArtPaths().length);
+    // 풀어 놓은 그림 전체가 휴대폰에서 부담 없는 크기인지 확인합니다(약 40MB 미만).
+    expect(art.bytes, lessThan(40 << 20));
+
+    SharedPreferences.setMockInitialValues({});
+    final store = await Store.open();
+    for (final size in [
+      Vector2(344, 882),
+      Vector2(360, 640),
+      Vector2(393, 852),
+      Vector2(673, 841),
+      Vector2(800, 1280),
+    ]) {
+      final game = RiverGame(store, Sfx(muted: true), seed: 7, art: art);
+      game.onGameResize(size);
+      game.start();
+      game.inv = 1e9; // 부딪혀 끝나지 않게 합니다.
+      // 처음부터 세 구간을 차례로 지나며(구간이 바뀌는 섞임 포함) 그립니다.
+      for (final m in [0.0, 298.0, 648.0, 1048.0]) {
+        game.dist = m;
+        for (var i = 0; i < 240; i++) {
+          game.update(1 / 60);
+          game.inv = 1e9;
+          if (i % 20 == 0) {
+            final rec = ui.PictureRecorder();
+            game.render(ui.Canvas(rec));
+            rec.endRecording().dispose();
+          }
+        }
+      }
+      expect(game.phase.value, Phase.play);
+      expect(game.props, isNotEmpty);
+      // 강둑 장식은 화면 높이 안팎의 정해진 범위에서만 돕니다.
+      for (final p in game.props) {
+        expect(p.y, inInclusiveRange(-400, size.y + 200));
+      }
+    }
+  });
+}

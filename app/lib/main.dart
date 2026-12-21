@@ -1,13 +1,16 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flame/game.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'art.dart';
 import 'game.dart';
 import 'paint.dart';
 import 'sound.dart';
 import 'store.dart';
+import 'theme.dart';
 
 const deep = Color(0xFF06121B);
 const ink = Color(0xFFF4EAD8);
@@ -22,13 +25,17 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // 세로 화면 고정. 가로로 돌리면 앞을 내다볼 거리가 너무 짧아집니다.
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  final store = await Store.open();
-  runApp(RiverApp(store: store));
+  // 저장 기록과 그림을 함께 읽습니다. 그림을 못 읽으면 예전처럼 코드로 그린 화면으로 시작합니다.
+  final (store, art) = await (Store.open(), Art.load().then<Art?>((a) => a, onError: (_) => null)).wait;
+  runApp(RiverApp(store: store, art: art));
 }
 
 class RiverApp extends StatelessWidget {
-  const RiverApp({super.key, required this.store});
+  const RiverApp({super.key, required this.store, this.art});
   final Store store;
+
+  /// 미리 읽어 둔 그림. 없으면 코드로 그립니다.
+  final Art? art;
 
   @override
   Widget build(BuildContext context) {
@@ -42,14 +49,15 @@ class RiverApp extends StatelessWidget {
       ),
       // 시스템 글자 크기를 크게 해도 점수판이 넘치지 않도록 1.3배까지만 키웁니다.
       builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child!),
-      home: GameScreen(store: store),
+      home: GameScreen(store: store, art: art),
     );
   }
 }
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.store});
+  const GameScreen({super.key, required this.store, this.art});
   final Store store;
+  final Art? art;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -57,7 +65,8 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   late final Sfx sfx = Sfx(muted: widget.store.muted);
-  late final RiverGame game = RiverGame(widget.store, sfx);
+  late final RiverGame game = RiverGame(widget.store, sfx, art: widget.art);
+  Art? get art => widget.art;
   late final AppLifecycleListener _life;
   final _mute = ValueNotifier(false);
 
@@ -169,7 +178,7 @@ class _GameScreenState extends State<GameScreen> {
           crossAxisAlignment: CrossAxisAlignment.end,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(label, style: const TextStyle(fontSize: 13, color: muted, height: 1.1)),
+            Text(label, style: TextStyle(fontSize: 13, color: art == null ? muted : const Color(0xFFB9C7D3), height: 1.1)),
             ValueListenableBuilder(
               valueListenable: v,
               builder: (_, n, _) => Text('$n', style: jua(22, color).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
@@ -177,10 +186,7 @@ class _GameScreenState extends State<GameScreen> {
           ],
         );
 
-    return Container(
-      color: deep,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Row(children: [
+    final row = Row(children: [
         Expanded(flex: 5, child: Text('강물 등불', style: jua(24, cream), overflow: TextOverflow.ellipsis)),
         // 점수가 길어지면 좁은 화면에서는 숫자를 줄여 맞춥니다.
         Expanded(
@@ -189,9 +195,9 @@ class _GameScreenState extends State<GameScreen> {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerRight,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              stat('점수', game.score, glow),
+              stat('점수', game.score, art == null ? glow : const Color(0xFFFFBD4B)),
               const SizedBox(width: 12),
-              stat('최고', game.best, ink),
+              stat('최고', game.best, art == null ? ink : const Color(0xFFFFECC7)),
             ]),
           ),
         ),
@@ -200,6 +206,9 @@ class _GameScreenState extends State<GameScreen> {
           valueListenable: _mute,
           builder: (_, m, _) => _IconBox(
             icon: m ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+            image: art?.common(m ? 'ui/sound_off' : 'ui/sound_on'),
+            look: game.look,
+            art: art,
             label: m ? '소리 켜기' : '소리 끄기',
             onTap: _toggleMute,
           ),
@@ -208,12 +217,36 @@ class _GameScreenState extends State<GameScreen> {
         ValueListenableBuilder(
           valueListenable: game.phase,
           builder: (_, p, _) => _IconBox(
-            icon: Icons.pause_rounded,
-            label: '일시정지',
+            icon: p == Phase.pause ? Icons.play_arrow_rounded : Icons.pause_rounded,
+            image: art?.common(p == Phase.pause ? 'ui/resume' : 'ui/pause'),
+            look: game.look,
+            art: art,
+            label: p == Phase.pause ? '계속하기' : '일시정지',
             onTap: p == Phase.play || p == Phase.pause ? _togglePause : null,
           ),
         ),
-      ]),
+      ]);
+
+    final a = art;
+    if (a == null) {
+      return Container(color: deep, padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: row);
+    }
+    // 테마 그림: 구간 수면 색 바탕 위에 반투명 점수판. 구간이 바뀌면 천천히 바뀝니다.
+    return ValueListenableBuilder(
+      valueListenable: game.look,
+      builder: (_, look, child) => AnimatedContainer(
+        duration: const Duration(milliseconds: 2500),
+        color: hudBack[look],
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+        child: child,
+      ),
+      child: _ThemedPanel(
+        art: a,
+        look: game.look,
+        name: 'hud',
+        slice: const Rect.fromLTRB(60, 60, 1500, 132),
+        child: Padding(padding: const EdgeInsets.fromLTRB(12, 4, 8, 4), child: row),
+      ),
     );
   }
 
@@ -223,6 +256,33 @@ class _GameScreenState extends State<GameScreen> {
       builder: (_, _) {
         final p = game.phase.value;
         if (p == Phase.menu || p == Phase.over) return const SizedBox.shrink();
+        final a = art;
+        if (a != null) {
+          return Semantics(
+            label: '남은 배 ${game.lives.value}척',
+            child: _ThemedPanel(
+              art: a,
+              look: game.look,
+              name: 'lives_panel',
+              slice: const Rect.fromLTRB(56, 56, 348, 72),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  for (var i = 0; i < maxLives; i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: RawImage(
+                        image: a.common(i < game.lives.value ? 'ui/life_on' : 'ui/life_off'),
+                        width: 24,
+                        height: 18.5,
+                        filterQuality: FilterQuality.medium,
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          );
+        }
         return Semantics(
           label: '남은 배 ${game.lives.value}척',
           child: Container(
@@ -412,13 +472,46 @@ class _GoButton extends StatelessWidget {
 }
 
 class _IconBox extends StatelessWidget {
-  const _IconBox({required this.icon, required this.label, required this.onTap});
+  const _IconBox({required this.icon, required this.label, required this.onTap, this.image, this.art, this.look});
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
 
+  /// 테마 그림이 있을 때 쓰는 아이콘 그림과 버튼 판.
+  final ui.Image? image;
+  final Art? art;
+  final ValueNotifier<int>? look;
+
   @override
   Widget build(BuildContext context) {
+    final a = art, img = image, lk = look;
+    if (a != null && img != null && lk != null) {
+      return Opacity(
+        opacity: onTap == null ? .35 : 1,
+        child: Semantics(
+          button: true,
+          label: label,
+          child: SizedBox(
+            width: 42,
+            height: 42,
+            child: _ThemedPanel(
+              art: a,
+              look: lk,
+              name: 'button',
+              slice: const Rect.fromLTRB(48, 48, 112, 112),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(11),
+                  child: Center(child: RawImage(image: img, width: 24, height: 24, filterQuality: FilterQuality.medium)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Opacity(
       opacity: onTap == null ? .35 : 1,
       child: Material(
@@ -555,4 +648,43 @@ class _LanternIcon extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+/// 테마별 점수판 바탕색(수면의 어두운 색).
+const hudBack = [Color(0xFF041A2C), Color(0xFF032528), Color(0xFF0D0C2E)];
+
+/// 테마 그림으로 만든 둥근 판. 판 그림은 실제 크기의 4배라 scale 4로 그리고, 가운데만 늘립니다.
+/// 구간이 바뀌면 새 테마의 판으로 서서히 바뀝니다.
+class _ThemedPanel extends StatelessWidget {
+  const _ThemedPanel({required this.art, required this.look, required this.name, required this.slice, required this.child});
+  final Art art;
+  final ValueNotifier<int> look;
+  final String name;
+  final Rect slice;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(children: [
+      Positioned.fill(
+        child: ValueListenableBuilder(
+          valueListenable: look,
+          builder: (_, i, _) => AnimatedSwitcher(
+            duration: const Duration(milliseconds: 1200),
+            // 기본 배치는 그림에 느슨한 크기를 줘 그림 원래 크기로 가운데에만 그려지므로, 칸을 꽉 채웁니다.
+            layoutBuilder: (cur, prev) => Stack(fit: StackFit.expand, children: [...prev, ?cur]),
+            child: RawImage(
+              key: ValueKey(i),
+              image: art.of(themes[i], name),
+              scale: 4,
+              centerSlice: slice,
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        ),
+      ),
+      child,
+    ]);
+  }
 }

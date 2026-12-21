@@ -21,6 +21,7 @@
 |---|---|
 | `index.html` | 웹 버전 게임 전체 (HTML, CSS, JavaScript) |
 | `app/` | 앱 버전 (Flutter + Flame) |
+| `art/river_lantern/` | 테마 그림 원본(PNG), 미리보기, 그림 설명서 |
 | `docs/game-design.md` | 게임성 보강 계획 |
 
 ## 문서
@@ -31,5 +32,6 @@
 
 - [ ] 게임 다듬기: 특수 등불, 첫 실행 튜토리얼, 배경음악
 - [x] Flutter + Flame으로 앱 버전 만들기 (폰트 내장, 햅틱, 자동 일시정지)
+- [x] 앱 버전에 구간별 테마 그림 넣기 (달빛 수채화, 한지 공예, 가을 축제)
 - [ ] 앱 아이콘, 시작 화면, 앱 식별자 확정
 - [ ] Mac에서 iOS 빌드 후 TestFlight 테스트

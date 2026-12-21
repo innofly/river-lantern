@@ -63,6 +63,12 @@ flutter:
 
   assets:
     - assets/audio/
+    # 그림: tool/prepare_art.py가 art/river_lantern의 원본으로 만듭니다.
+    - assets/images/river_lantern/moonlight/
+    - assets/images/river_lantern/hanji/
+    - assets/images/river_lantern/festival/
+    - assets/images/river_lantern/common/fx/
+    - assets/images/river_lantern/common/ui/
 
   fonts:
     - family: Jua

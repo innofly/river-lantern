@@ -225,7 +225,7 @@ void main() {
   });
 
   group('구간', () {
-    test('거리에 따라 갈대밭 → 대나무 숲 → 마을 축제 → 다시 갈대밭', () {
+    test('거리에 따라 달빛 갈대밭 → 연꽃 못 → 가을 축제 → 다시 달빛 갈대밭', () {
       expect(sectionIndexAt(0), 0);
       expect(sectionIndexAt(299), 0);
       expect(sectionIndexAt(300), 1);
@@ -233,7 +233,7 @@ void main() {
       expect(sectionIndexAt(650), 2);
       expect(sectionIndexAt(1049), 2);
       expect(sectionIndexAt(1050), 3);
-      expect(sections[sectionIndexAt(1050) % sections.length].name, '갈대밭');
+      expect(sections[sectionIndexAt(1050) % sections.length].name, '달빛 갈대밭');
     });
 
     test('구간이 바뀌면 이름이 뜨고 새 장애물 패턴이 열린다', () async {
@@ -241,12 +241,12 @@ void main() {
       expect(game.tier, 0);
       game.dist = 301;
       game.update(1 / 60);
-      expect(game.section.name, '대나무 숲');
+      expect(game.section.name, '연꽃 못');
       expect(game.tier, 1);
       expect(game.bannerT, greaterThan(0));
       game.dist = 651;
       game.update(1 / 60);
-      expect(game.section.name, '마을 축제');
+      expect(game.section.name, '가을 축제');
       expect(game.tier, 2);
     });
 

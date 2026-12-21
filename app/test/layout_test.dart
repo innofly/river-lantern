@@ -1,6 +1,7 @@
 import 'package:flame/game.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:river_lantern/art.dart';
 import 'package:river_lantern/game.dart';
 import 'package:river_lantern/main.dart';
 import 'package:river_lantern/store.dart';
@@ -21,9 +22,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final MapEntry(key: name, value: size) in screens.entries) {
-    for (final scale in [1.0, 2.0]) {
-      testWidgets('$name ${size.width.toInt()}x${size.height.toInt()}, 글자 크기 ×$scale: 모든 화면이 넘치지 않는다',
+    for (final (scale, withArt) in [(1.0, false), (2.0, false), (1.0, true), (2.0, true)]) {
+      testWidgets(
+          '$name ${size.width.toInt()}x${size.height.toInt()}, 글자 크기 ×$scale${withArt ? ', 테마 그림' : ''}: 모든 화면이 넘치지 않는다',
           (tester) async {
+        final art = withArt ? await tester.runAsync(Art.load) : null;
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
         tester.platformDispatcher.textScaleFactorTestValue = scale;
@@ -32,7 +35,7 @@ void main() {
 
         SharedPreferences.setMockInitialValues({'river-lantern-best': 98765});
         final store = await Store.open();
-        await tester.pumpWidget(RiverApp(store: store));
+        await tester.pumpWidget(RiverApp(store: store, art: art));
         await tester.pump(const Duration(milliseconds: 100));
         final game = tester.widget<GameWidget<RiverGame>>(find.byType(GameWidget<RiverGame>)).game!;
 
