@@ -191,7 +191,7 @@ void drawBanks(Canvas c, double w, double h, double bank, double flow, double t,
     final rows = bank > 80 ? math.min(4, 1 + ((bank - 40) ~/ 40)) : 1;
     for (var row = 0; row < rows; row++) {
       c.save();
-      if (row > 0) c.translate(-dir * row * 38.0, row * 13.0);
+      if (row > 0) c.translate(decorRowShift(dir, row), row * 13.0);
       for (final d in dir < 0 ? decorL : decorR) {
         final base = dir < 0 ? bank - 6 - d.o * .5 : w - bank + 6 + d.o * .5;
         switch (d.style) {
@@ -210,6 +210,10 @@ void drawBanks(Canvas c, double w, double h, double bank, double flow, double t,
   side(-1);
   side(1);
 }
+
+/// 강둑 장식을 여러 줄 그릴 때 [row]번째 줄을 옮기는 가로 거리.
+/// [dir]은 왼쪽 강둑이 -1, 오른쪽이 1입니다. 강 바깥쪽으로 옮겨야 배와 장애물을 가리지 않습니다.
+double decorRowShift(int dir, int row) => dir * row * 38.0;
 
 void _reeds(Canvas c, DecorItem r, double base, int dir, double t) {
   final rp = Paint()

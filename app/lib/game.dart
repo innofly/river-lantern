@@ -82,8 +82,8 @@ class Obstacle {
         shape = const [];
 
   final Kind kind;
-  double x, y, vx;
-  final double r, w, h;
+  double x, y, vx, w;
+  final double r, h;
   final List<(double, double)> shape;
   bool gone = false;
 
@@ -145,15 +145,38 @@ class Popup {
 }
 
 class RiverGame extends FlameGame {
-  RiverGame(this.store, this.sfx) {
+  /// [seed]를 주면 패턴 순서가 늘 같습니다(테스트용).
+  RiverGame(this.store, this.sfx, {int? seed}) : _rng = math.Random(seed) {
     diff = diffs[store.diff] ?? diffs['normal']!;
     best.value = store.best(diff.id);
   }
 
   final Store store;
   final Sfx sfx;
-  final _rng = math.Random();
-  double rnd(double a, double b) => a + _rng.nextDouble() * (b - a);
+  /// 게임 진행용 난수(패턴 선택, 반전, 위치). 물결이나 불꽃 같은 꾸밈용 난수와 나눠 두어,
+  /// 화면 크기나 갱신 빈도가 달라도 같은 [seed]면 같은 순서로 장애물이 나옵니다.
+  final math.Random _rng;
+  double _roll(double a, double b) => a + _rng.nextDouble() * (b - a);
+
+  /// 꾸밈용 난수.
+  final _fx = math.Random();
+  double rnd(double a, double b) => a + _fx.nextDouble() * (b - a);
+
+  /// 판정은 이 간격(초)으로 나눠 계산합니다. 화면이 초당 20번이든 120번이든 같은 결과가 나오고,
+  /// 한 번에 움직이는 거리가 작아(배 최대 약 18px) 바위를 건너뛰지 않습니다.
+  static const step = 1 / 240;
+
+  /// 한 프레임에 따라잡는 최대 시간(초). 이보다 오래 멈췄다가 돌아오면 넘는 시간은 버립니다.
+  static const maxFrame = .1;
+
+  /// 강둑에서 이 거리(px)보다 가까운 고정 통나무와 기둥은 강둑에 붙여 놓습니다.
+  /// 화면 폭과 상관없이 강 끝으로 빠져나갈 수 있는지가 늘 같게 하려는 것입니다.
+  static const edgeSnap = 50.0;
+
+  /// 배가 강둑에 가장 붙을 수 있는 위치(배 중심과 강둑 사이 px).
+  static const edgeReach = 22.0;
+
+  double _acc = 0;
 
   // 화면에 보이는 값 (Flutter 위젯이 구독)
   final phase = ValueNotifier(Phase.menu);
@@ -208,10 +231,13 @@ class RiverGame extends FlameGame {
 
   void _layout(double w, double h) {
     if (w <= 0 || h <= 0) return;
+    final oldW = W, oldBank = bank, oldBoatY = boatY;
+    final resized = oldW > 0 && (oldW != w || H != h);
     W = w;
     H = h;
     bank = math.max((W * .07).clamp(18, 54).toDouble(), (W - maxRiver) / 2);
     boatY = H * .74;
+    if (resized) _remap(oldW, oldBank, oldBoatY);
     _waterK = -1;
     streaks = [
       for (var i = 0; i < (W * H / 9000).round(); i++)
@@ -221,10 +247,54 @@ class RiverGame extends FlameGame {
     decorR = _fillDecor();
     flies = [
       for (var i = 0; i < 9; i++)
-        Fly(_rng.nextBool() ? rnd(0, bank + 20) : rnd(W - bank - 20, W), rnd(0, H), rnd(0, 6), rnd(.3, .9))
+        Fly(_fx.nextBool() ? rnd(0, bank + 20) : rnd(W - bank - 20, W), rnd(0, H), rnd(0, 6), rnd(.3, .9))
     ];
-    if (boatX == 0) boatX = W / 2;
-    boatX = boatTx = boatX.clamp(bank + 22, W - bank - 22).toDouble();
+    if (boatX == 0) boatX = boatTx = W / 2;
+    boatX = boatX.clamp(bank + edgeReach, W - bank - edgeReach).toDouble();
+    boatTx = boatTx.clamp(bank + edgeReach, W - bank - edgeReach).toDouble();
+  }
+
+  /// 화면 크기가 바뀌면(폴드를 접거나 펼칠 때, 태블릿 분할 화면) 강 위의 물체를 새 강폭에 옮깁니다.
+  /// 강폭 안의 상대 위치와 배까지 남은 거리는 그대로 둡니다. 강둑에 붙은 물체는 계속 붙어 있습니다.
+  void _remap(double oldW, double oldBank, double oldBoatY) {
+    final oldRw = oldW - 2 * oldBank, rw = W - 2 * bank;
+    final k = rw / oldRw;
+    double lane(double x) => laneX((x - oldBank - laneMargin) / (oldRw - 2 * laneMargin));
+    final dy = boatY - oldBoatY;
+    for (final o in obs) {
+      o.y += dy;
+      if (o.isRect) {
+        final atLeft = o.x <= oldBank + .5, atRight = o.x + o.w >= oldW - oldBank - .5;
+        final cx = lane(o.x + o.w / 2);
+        if (o.kind == Kind.log) {
+          o.w *= k;
+          o.vx *= k;
+        }
+        o.x = atLeft
+            ? bank
+            : atRight
+                ? W - bank - o.w
+                : (cx - o.w / 2).clamp(bank, W - bank - o.w).toDouble();
+      } else {
+        o.x = lane(o.x);
+      }
+    }
+    for (final d in decks) {
+      d.y += dy;
+    }
+    for (final l in lans) {
+      l.y += dy;
+      l.base = lane(l.base);
+      l.x = lane(l.x);
+    }
+    for (final p in popups) {
+      p.y += dy;
+      p.x = lane(p.x);
+    }
+    rips = [];
+    sparks = [];
+    boatX = lane(boatX);
+    boatTx = lane(boatTx);
   }
 
   List<DecorItem> _fillDecor() {
@@ -239,8 +309,8 @@ class RiverGame extends FlameGame {
     d
       ..o = rnd(-6, 14)
       ..h = rnd(14, 30)
-      ..n = 2 + _rng.nextInt(3)
-      ..c = _rng.nextDouble()
+      ..n = 2 + _fx.nextInt(3)
+      ..c = _fx.nextDouble()
       ..style = section.decor;
     return d;
   }
@@ -249,7 +319,7 @@ class RiverGame extends FlameGame {
 
   void aim(double x) {
     if (phase.value != Phase.play || W == 0) return;
-    boatTx = x.clamp(bank + 22, W - bank - 22).toDouble();
+    boatTx = x.clamp(bank + edgeReach, W - bank - edgeReach).toDouble();
   }
 
   void setDiff(String id) {
@@ -282,7 +352,9 @@ class RiverGame extends FlameGame {
     tilt = 0;
     dist = debugStartMeters.toDouble();
     _enterSection(sectionIndexAt(dist), announce: false);
+    _acc = 0;
     phase.value = Phase.play;
+    sfx.resumeAmbient();
     sfx.play('start.wav');
   }
 
@@ -298,7 +370,24 @@ class RiverGame extends FlameGame {
     sfx.resumeAmbient();
   }
 
-  void toMenu() => phase.value = Phase.menu;
+  /// 메뉴로 갑니다. 일시정지 중에 그만두면 그 판은 기록하지 않고 강을 비웁니다.
+  void toMenu() {
+    if (phase.value == Phase.pause) {
+      _clearRiver();
+      score.value = 0;
+      chain = 0;
+      chainT = inv = flash = shake = 0;
+    }
+    phase.value = Phase.menu;
+    sfx.resumeAmbient();
+  }
+
+  void _clearRiver() {
+    obs = [];
+    decks = [];
+    lans = [];
+    popups = [];
+  }
 
   // ---------- 구간 ----------
 
@@ -333,10 +422,8 @@ class RiverGame extends FlameGame {
   // ---------- 패턴 생성 ----------
 
   /// 강폭 안 가로 위치(0~1)를 화면 x 좌표로 바꿉니다.
-  double laneX(double f) {
-    const margin = 24.0;
-    return bank + margin + f * (W - 2 * bank - 2 * margin);
-  }
+  double laneX(double f) => bank + laneMargin + f * (W - 2 * bank - 2 * laneMargin);
+  static const laneMargin = 24.0;
 
   Pattern _pickPattern() {
     final pool = patterns.where((p) => p.tier <= tier && p.name != lastPattern).toList();
@@ -350,9 +437,11 @@ class RiverGame extends FlameGame {
     return pool.last;
   }
 
-  void spawnPattern(Pattern p, {bool? mirror}) {
+  /// 패턴 하나를 화면 위쪽에 내보냅니다. [mirror]와 [randomX]는 테스트에서 고정할 때 씁니다.
+  void spawnPattern(Pattern p, {bool? mirror, double? randomX}) {
     final flip = mirror ?? _rng.nextBool();
-    final randomX = rnd(.15, .85);
+    final rx = _roll(.15, .85);
+    randomX ??= rx;
     final rw = W - 2 * bank;
     for (final it in p.items) {
       var f = it.x < 0 ? randomX : it.x;
@@ -364,14 +453,15 @@ class RiverGame extends FlameGame {
           obs.add(Obstacle.rock(cx, y, it.size, randomRockShape(rnd)));
         case ItemType.log:
           final w = it.size * rw;
-          final x = (cx - w / 2).clamp(bank, W - bank - w).toDouble();
+          var x = (cx - w / 2).clamp(bank, W - bank - w).toDouble();
+          if (it.vx == 0) x = _snapToBank(x, w);
           obs.add(Obstacle.log(x, y - 10, w, 20, flip ? -it.vx : it.vx));
         case ItemType.lantern:
-          lans.add(Lantern(cx, y, rnd(0, 6)));
+          lans.add(Lantern(cx, y, _roll(0, 6)));
         case ItemType.whirl:
           obs.add(Obstacle.whirl(cx, y));
         case ItemType.pillar:
-          obs.add(Obstacle.pillar(cx - 13, y - 6, 26, 46));
+          obs.add(Obstacle.pillar(_snapToBank(cx - 13, 26), y - 6, 26, 46));
         case ItemType.deck:
           decks.add(Deck(y - 20, 40));
       }
@@ -379,6 +469,13 @@ class RiverGame extends FlameGame {
     lastPattern = p.name;
     final gap = math.max(105, 230 - t * 1.1) * diff.sp;
     untilNext = p.length + gap;
+  }
+
+  /// 강둑에 가까운 물체를 강둑에 붙입니다([edgeSnap] 참고).
+  double _snapToBank(double x, double w) {
+    if (x - bank < edgeSnap) return bank;
+    if (W - bank - (x + w) < edgeSnap) return W - bank - w;
+    return x;
   }
 
   double _dist(double ax, double ay, double bx, double by) =>
@@ -404,14 +501,24 @@ class RiverGame extends FlameGame {
   @override
   void update(double dt) {
     super.update(dt);
-    if (W == 0 || phase.value == Phase.pause) return;
-    dt = math.min(dt, .033);
+    if (W == 0 || phase.value == Phase.pause) {
+      _acc = 0;
+      return;
+    }
+    _acc += math.min(dt, maxFrame);
+    while (_acc >= step - 1e-9) {
+      _acc -= step;
+      _step(step);
+    }
+  }
+
+  void _step(double dt) {
     t += dt;
     final ph = phase.value;
     if (ph == Phase.play) {
       speed = math.min(diff.max, diff.s0 + t * diff.acc);
       inv = debugGod ? 1 : math.max(0, inv - dt);
-      if (keyDir != 0) boatTx = (boatTx + keyDir * 380 * dt).clamp(bank + 22, W - bank - 22).toDouble();
+      if (keyDir != 0) boatTx = (boatTx + keyDir * 380 * dt).clamp(bank + edgeReach, W - bank - edgeReach).toDouble();
       final px = boatX;
       boatX += (boatTx - boatX) * math.min(1, dt * 13);
       _whirlPull(dt);
@@ -493,7 +600,8 @@ class RiverGame extends FlameGame {
     }
     decks.removeWhere((d) => d.y > H + 60);
     for (final l in lans) {
-      l.y += v * .92;
+      // 등불도 장애물과 같은 속도로 흐릅니다. 속도가 다르면 화면 높이에 따라 패턴 모양이 바뀝니다.
+      l.y += v;
       l.p += dt * 2;
       l.x = l.base + math.sin(l.p) * 8;
     }
@@ -539,6 +647,7 @@ class RiverGame extends FlameGame {
 
   void _collide() {
     final bx = boatX, by = boatY - 2;
+    var hit = false;
     for (final o in obs) {
       if (o.gone) continue;
       final g = gapTo(o, bx, by);
@@ -550,6 +659,7 @@ class RiverGame extends FlameGame {
           Kind.whirl => 'whirl',
           Kind.rock => 'rock',
         });
+        hit = true;
         break;
       }
       if (o.kind == Kind.whirl) continue;
@@ -563,13 +673,17 @@ class RiverGame extends FlameGame {
       }
     }
     obs.removeWhere((o) => o.gone);
-    for (final l in lans) {
-      if (!l.done && _dist(l.x, l.y, bx, by) < 28) {
-        l.done = true;
-        _collect(l);
+    // 부딪힌 순간에는 등불을 모으지 않습니다. 마지막 배를 잃는 순간 점수가 오르거나
+    // 방금 끊긴 연속이 다시 1이 되는 일을 막습니다. 배가 살아 있으면 다음 순간에 모을 수 있습니다.
+    if (!hit) {
+      for (final l in lans) {
+        if (!l.done && _dist(l.x, l.y, bx, by) < 28) {
+          l.done = true;
+          _collect(l);
+        }
       }
+      lans.removeWhere((l) => l.done);
     }
-    lans.removeWhere((l) => l.done);
     score.value = dist.floor() + bonus;
   }
 
@@ -644,10 +758,7 @@ class RiverGame extends FlameGame {
   }
 
   void _gameOver() {
-    obs = [];
-    decks = [];
-    lans = [];
-    popups = [];
+    _clearRiver();
     final s = score.value;
     newBest = s > best.value && s > 0;
     if (newBest) {

@@ -57,7 +57,7 @@ class Pattern {
 const patterns = <Pattern>[
   // ---- 갈대밭 (처음부터) ----
   Pattern('바위 하나', 0, 3, 40, [Item.rock(-1, 0, 20)]),
-  Pattern('넓은 문', 0, 2, 40, [Item.rock(.12, 0), Item.rock(.88, 0), Item.lantern(.5, 0)]),
+  Pattern('넓은 문', 0, 2, 40, [Item.rock(.14, 0), Item.rock(.86, 0), Item.lantern(.5, 0)]),
   Pattern('등불 사선', 0, 2, 170, [
     Item.lantern(.3, 0), Item.lantern(.4, 40), Item.lantern(.5, 80), Item.lantern(.6, 120), Item.lantern(.7, 160),
   ]),

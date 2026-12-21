@@ -1,6 +1,9 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// 최고 기록과 설정 저장. 키 이름은 웹 버전(index.html)과 같습니다.
+/// 최고 기록과 설정을 폰 안에 저장합니다.
+///
+/// 키 이름은 웹 버전(index.html)과 같지만 기록이 공유되지는 않습니다. 웹 버전은 브라우저 저장소를 쓰고,
+/// 앱은 SharedPreferences가 키 앞에 `flutter.`를 붙여 따로 저장합니다.
 class Store {
   Store(this._p);
 
