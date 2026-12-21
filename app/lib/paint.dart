@@ -23,6 +23,23 @@ void drawGlow(Canvas c, double x, double y, double radius, double alpha) {
         ], const [0, .35, 1]));
 }
 
+/// 그림 한 장을 (center)에 폭 [w]로, 원본 비율대로 그립니다.
+void drawImageCentered(Canvas c, Image img, Offset center, double w, double alpha) {
+  final h = w * img.height / img.width;
+  drawImageIn(c, img, Rect.fromCenter(center: center, width: w, height: h), alpha);
+}
+
+void drawImageIn(Canvas c, Image img, Rect dst, double alpha) {
+  if (alpha <= 0) return;
+  c.drawImageRect(
+      img,
+      Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+      dst,
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..color = Color.fromRGBO(255, 255, 255, alpha.clamp(0, 1).toDouble()));
+}
+
 /// 바위 윤곽: (각도, 반지름 비율) 9개.
 List<(double, double)> randomRockShape(double Function(double, double) rnd) => [
       for (var i = 0; i < 9; i++) (i / 9 * math.pi * 2 + rnd(-.15, .15), rnd(.82, 1.08)),
@@ -397,12 +414,21 @@ void drawStar(Canvas c, double x, double y, double r, Color color, {double rot =
 }
 
 /// 별 편지호 장식: 돛 한쪽에 손으로 그린 별. 배와 함께 기울도록 회전 중심([px], [py]) 기준으로 놓습니다.
+/// [img]가 있으면 그 그림(star.png)을 쓰고, 없으면 코드로 그립니다.
 void drawSailStar(Canvas c, double px, double py, double tilt, double alpha,
-    {double sailX = 5, double sailY = -17, double r = 5.2}) {
+    {double sailX = 5, double sailY = -17, double r = 5.2, Image? img}) {
   if (alpha <= 0) return;
   c.save();
   c.translate(px, py);
   c.rotate(tilt);
+  if (img != null) {
+    // 그림 속 별은 캔버스 폭의 약 92%입니다. 꼭짓점 사이 폭이 코드 별(2r)보다 조금 크게 보이도록 2.6r로 그립니다.
+    c.translate(sailX, sailY);
+    c.rotate(-.12);
+    drawImageCentered(c, img, Offset.zero, r * 2.6, alpha);
+    c.restore();
+    return;
+  }
   final p = starPath(sailX, sailY, r, rot: -.12, inner: .5);
   c.drawPath(p, Paint()..color = rgba(255, 226, 150, .95 * alpha));
   c.drawPath(

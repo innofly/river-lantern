@@ -1,4 +1,4 @@
-"""원본 그림(art/river_lantern, art/river_lantern_boats)을 앱용 그림(app/assets/images/river_lantern)으로 만듭니다.
+"""원본 그림(art/river_lantern, art/river_lantern_boats, art/river_lantern_moon_post)을 앱용 그림(app/assets/images/river_lantern)으로 만듭니다.
 
 하는 일
 - 화면에 그려지는 크기의 약 3배(고해상도 폰 기준)로 줄입니다. 큰 그림을 작게 그리면 움직일 때 자글거리고
@@ -19,6 +19,7 @@ APP = Path(__file__).resolve().parent.parent
 SRC = APP.parent / 'art' / 'river_lantern' / 'assets' / 'images' / 'river_lantern'
 OUT = APP / 'assets' / 'images' / 'river_lantern'
 BOATS = APP.parent / 'art' / 'river_lantern_boats' / 'assets' / 'images' / 'river_lantern' / 'boats'
+LETTER = APP.parent / 'art' / 'river_lantern_moon_post' / 'assets' / 'images' / 'river_lantern' / 'moonlight'
 
 # 이름: 결과 그림의 긴 변(px). None이면 원본 크기 그대로.
 # 게임에서 그리는 크기(논리 px)의 약 3배입니다. 숫자는 lib/theme.dart의 그리기 크기와 맞춰 둡니다.
@@ -42,6 +43,10 @@ COMMON = {
     'ui/life_on': None, 'ui/life_off': None, 'ui/timer_fill': None, 'ui/timer_track': None,
     'ui/sound_on': None, 'ui/sound_off': None, 'ui/pause': None, 'ui/resume': None,
 }
+# 첫 편지 그림(달빛 테마). 캔버스를 자르지 않아 원본 좌표(창문 중심 643,768 등)가 비율 그대로 유지됩니다.
+# 집은 화면 폭 약 78, 별은 최대 약 40, 편지지는 폭 최대 약 340으로 그립니다.
+LETTER_ART = {'house_off': 300, 'house_on': 300, 'star': 128, 'letter_paper': 1050}
+
 # 레벨별 배(boats/<테마>/lvNNN_<층>.png)의 층별 긴 변. 화면에서 배 폭 56, 물결 폭 70, 발광 112×96으로 그립니다.
 # 발광은 흐린 빛이라 작게 줄여도 차이가 없습니다.
 BOAT_LAYERS = {'boat': 200, 'wake': 240, 'glow': 224}
@@ -92,6 +97,13 @@ def feather_outer(im: Image.Image, width: int, left: bool) -> Image.Image:
     return Image.fromarray(np.clip(a + .5, 0, 255).astype(np.uint8), 'RGBA')
 
 
+def clear_faint(im: Image.Image, below: int = 8) -> Image.Image:
+    """눈에 보이지 않는 아주 옅은 픽셀(알파 below 미만)을 완전히 투명하게 만듭니다."""
+    a = np.asarray(im.convert('RGBA')).copy()
+    a[a[..., 3] < below] = 0
+    return Image.fromarray(a, 'RGBA')
+
+
 def save(im: Image.Image, path: Path, lossless=False, quality=90):
     path.parent.mkdir(parents=True, exist_ok=True)
     if im.mode not in ('RGB', 'RGBA'):
@@ -121,6 +133,12 @@ def main():
                  quality=QUALITY.get(name, 90))
             total += out.stat().st_size
             print(f'{out.relative_to(APP)}  {im.size[0]}x{im.size[1]}  {out.stat().st_size // 1024}KB')
+    for name, longest in LETTER_ART.items():
+        im = resize(clear_faint(Image.open(LETTER / f'{name}.png')), longest)
+        out = OUT / 'moonlight' / f'{name}.webp'
+        save(im, out, quality=92)
+        total += out.stat().st_size
+        print(f'{out.relative_to(APP)}  {im.size[0]}x{im.size[1]}  {out.stat().st_size // 1024}KB')
     for key, longest in COMMON.items():
         im = resize(Image.open(SRC / 'common' / f'{key}.png'), longest)
         out = OUT / 'common' / f'{key}.webp'

@@ -165,7 +165,10 @@ class Fly {
 /// 배에서 창문으로 날아가는 별빛.
 class StarFlight {
   StarFlight(this.from, this.to);
-  final Offset from, to;
+  final Offset from;
+
+  /// 내려앉을 곳. 집이 화면에서 흘러가므로 매 순간 다시 맞춥니다.
+  Offset to;
   double t = 0;
   static const dur = .9;
 
@@ -285,6 +288,9 @@ class RiverGame extends FlameGame {
   /// 지난 판에 켠 창문이 배를 알아보고 깜박이기 시작한 뒤 지난 시간(초). 음수면 아직.
   double houseBlink = -1;
 
+  /// 별이 창문에 닿은 순간 번지는 빛(1 → 0).
+  double houseFlash = 0;
+
   /// 창문으로 날아가는 별빛. 없으면 null.
   StarFlight? starFly;
 
@@ -293,7 +299,7 @@ class RiverGame extends FlameGame {
     if (dist > 300 || W == 0) return null;
     final y = boatY - (houseMeters - dist) * 45;
     if (y < -90 || y > H + 90) return null;
-    return Offset(math.max(bank - 6, 28), y);
+    return Offset(math.max(bank, 34), y);
   }
 
   late Diff diff;
@@ -498,6 +504,7 @@ class RiverGame extends FlameGame {
     starsAtStart = stars.value;
     houseLight = letterDone ? 1 : 0;
     houseBlink = -1;
+    houseFlash = 0;
     starFly = null;
     score.value = 0;
     lives.value = maxLives;
@@ -863,16 +870,24 @@ class RiverGame extends FlameGame {
     score.value = dist.floor() + bonus;
   }
 
+  /// 창문 중심에서 별이 내려앉는 중심까지(그림 기준).
+  static const _starLanding = Offset(0, (houseStarY - houseWindowY) * houseDrawW / houseArtW);
+
   void _stepHouse(double dt) {
     final f = starFly;
     if (f != null) {
       f.t += dt;
+      final p = housePos();
+      if (p != null) f.to = p + _starLanding;
       if (f.t >= StarFlight.dur) {
+        // 별이 창문에 닿으면 날아온 별을 감추고 켜진 집으로 바꿉니다. 그림은 같은 별이라 바로 바꿔도 튀지 않습니다.
         starFly = null;
-        houseLight = math.max(houseLight, .01);
+        houseLight = _scene != null ? 1 : math.max(houseLight, .01);
+        houseFlash = 1;
         sfx.play('star.wav');
       }
     }
+    if (houseFlash > 0) houseFlash = math.max(0, houseFlash - dt / .7);
     if (houseLight > 0 && houseLight < 1) houseLight = math.min(1, houseLight + dt / .5);
     if (houseBlink >= 0) houseBlink += dt;
     // 지난 판에 별을 단 집: 배가 가까워지면 뱃고동이 두 번 울리고 창문이 두 번 깜박입니다.
@@ -924,8 +939,8 @@ class RiverGame extends FlameGame {
     stars.value++;
     store.letterStars = stars.value;
     if (!letterDone) return;
-    final to = housePos() ?? Offset(bank * .5, -30);
-    starFly = StarFlight(Offset(boatX, boatY - 24), to);
+    final p = housePos();
+    starFly = StarFlight(Offset(boatX, boatY - 24), p == null ? Offset(bank * .5, -30) : p + _starLanding);
     _popup(W / 2, boatY - 90, '창문에 별이 켜졌어요', const Color(0xFFFFE6A0), size: 22);
   }
 
@@ -1071,9 +1086,24 @@ class RiverGame extends FlameGame {
   }
 
   /// 별 창문 집. 강둑 위, 강 쪽으로 조금 나와 있습니다(판정 없음).
+  /// 그림이 있으면 꺼진 집 위에 켜진 집을 밝기만큼 겹쳐 그립니다. 깜박일 때도 같은 자리에서 두 장을 바꿉니다.
   void drawHouse(Canvas c) {
     final p = housePos();
-    if (p != null) drawStarHouse(c, p.dx, p.dy, windowGlow, t, scale: 1.2);
+    if (p == null) return;
+    final g = windowGlow;
+    final art = _scene?.art;
+    if (art == null) {
+      drawStarHouse(c, p.dx, p.dy, g, t, scale: 1.2);
+      return;
+    }
+    final th = themes[ThemeId.moonlight.index];
+    const s = houseDrawW / houseArtW;
+    final dst = Rect.fromLTWH(p.dx - houseWindowX * s, p.dy - houseWindowY * s, houseDrawW, houseArtH * s);
+    drawImageIn(c, art.of(th, 'house_off'), dst, 1);
+    drawImageIn(c, art.of(th, 'house_on'), dst, math.min(1, g));
+    // 창 밖으로 번지는 불빛. 켜진 뒤에는 은은하게 숨 쉬고, 별이 닿은 순간과 깜박일 때는 밝아집니다.
+    final breathe = .8 + .2 * math.sin(t * 2.2);
+    drawGlow(c, p.dx, p.dy, 30 + 16 * houseFlash, math.min(g, 1) * .32 * breathe + math.max(0, g - 1) * 1.2 + houseFlash * .6);
   }
 
   void _drawStarFlight(Canvas c) {
@@ -1087,8 +1117,20 @@ class RiverGame extends FlameGame {
       final q = back.pos;
       drawGlow(c, q.dx, q.dy, 10 - i * 1.2, .5 - i * .07);
     }
-    drawGlow(c, p.dx, p.dy, 26, .9);
-    drawStar(c, p.dx, p.dy, 9 + 3 * math.sin(k * math.pi), const Color(0xFFFFF1C2), rot: k * 2.5);
+    final art = _scene?.art;
+    if (art == null) {
+      drawGlow(c, p.dx, p.dy, 26, .9);
+      drawStar(c, p.dx, p.dy, 9 + 3 * math.sin(k * math.pi), const Color(0xFFFFF1C2), rot: k * 2.5);
+      return;
+    }
+    // 날아가며 한 바퀴 돌고 커졌다가, 창문의 별과 같은 크기·방향(꼭짓점 위)으로 내려앉습니다.
+    drawGlow(c, p.dx, p.dy, 26, .9 - .4 * k);
+    const land = houseStarW * houseDrawW / houseArtW;
+    c.save();
+    c.translate(p.dx, p.dy);
+    c.rotate((1 - Curves.easeOutCubic.transform(k)) * math.pi * 4 / 5);
+    drawImageCentered(c, art.of(themes[ThemeId.moonlight.index], 'star'), Offset.zero, land + 12 * math.sin(k * math.pi), 1);
+    c.restore();
   }
 
   /// 그림 파일 없이 코드로만 그리는 강(테스트와 그림을 못 읽었을 때).

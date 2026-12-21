@@ -63,7 +63,7 @@ class RiverTheme {
   /// 다리 기둥과 상판 돌 색(밝은 면).
   final Color stone;
 
-  /// 테마에만 있는 그림(달빛 반사, 종이 물결, 붉은 다리).
+  /// 테마에만 있는 그림(달빛 반사와 편지 그림, 종이 물결, 붉은 다리).
   final List<String> extras;
 }
 
@@ -84,7 +84,7 @@ const themes = <RiverTheme>[
       PropSpec('reeds', width: 54, over: 10, weight: 3, sway: .05),
       PropSpec('lotus', width: 58, over: 26, weight: 2),
     ],
-    extras: ['moon_reflection'],
+    extras: ['moon_reflection', ...letterImages],
   ),
   RiverTheme(
     id: ThemeId.hanji,
@@ -118,6 +118,9 @@ const themes = <RiverTheme>[
     extras: ['bridge'],
   ),
 ];
+
+/// 첫 편지(별이 달린 창문) 그림. 별 창문 집은 늘 달빛 구간(45m)에 있어 달빛 테마에만 있습니다.
+const letterImages = ['house_off', 'house_on', 'star', 'letter_paper'];
 
 /// 테마마다 공통으로 있는 그림.
 const themedImages = [

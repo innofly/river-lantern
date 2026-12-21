@@ -988,9 +988,14 @@ class _RewardPanel extends StatelessWidget {
 
 enum _Paper { letter, reply }
 
+/// 한국어 낱말이 줄 끝에서 '똑같아/요.'처럼 쪼개지지 않게, 낱말 안 글자 사이에 단어 결합 문자(U+2060, 보이지 않음)를 넣습니다.
+/// 줄은 띄어쓰기에서만 바뀝니다. 화면 읽기 프로그램에는 semanticsLabel로 원래 글을 줍니다.
+String keepAll(String s) =>
+    s.splitMapJoin(RegExp(r'\S+'), onMatch: (m) => m[0]!.split('').join('\u2060'), onNonMatch: (n) => n);
+
 const paperColor = Color(0xFFF3E8CF);
-const paperInk = Color(0xFF3B2B1C);
-const paperSoft = Color(0xFF7A6248);
+const paperInk = Color(0xFF243549);
+const paperSoft = Color(0xFF5E6C7E);
 
 extension on _GameScreenState {
   /// 펼친 편지(한지 느낌의 종이). 편지에는 할 일과 진행도, 답장에는 선물(장식)이 함께 있습니다.
@@ -999,73 +1004,165 @@ extension on _GameScreenState {
     final reply = which == _Paper.reply;
     final done = game.letterDone;
     final seen = game.store.replySeen;
-    Widget body(String text) => Text(text, style: const TextStyle(fontSize: 16, height: 1.65, color: paperInk));
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 340),
-      padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
-      decoration: BoxDecoration(
-        color: paperColor,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: const Color(0xFFE2D3B0)),
-        boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 40, offset: Offset(0, 16))],
-      ),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    final moon = themes[ThemeId.moonlight.index];
+    final paperImg = art?.of(moon, 'letter_paper');
+    final starImg = art?.of(moon, 'star');
+    Widget body(String text) =>
+        Text(keepAll(text), semanticsLabel: text, style: const TextStyle(fontSize: 16, height: 1.65, color: paperInk));
+    final label = Text(reply ? '답장이 왔어요' : '강변 우체국', style: const TextStyle(fontSize: 13, color: paperSoft));
+    final letter = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (starImg != null) ...[
+        // 편지 머리의 별. 아직 창문에 달지 못했으면 흐린 별입니다.
+        Center(
+          child: Opacity(
+            opacity: done || reply ? 1 : .32,
+            child: RawImage(image: starImg, width: 34, height: 34, filterQuality: FilterQuality.medium),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Center(child: label),
+        const SizedBox(height: 2),
+        Text(l.title, style: jua(26, paperInk), textAlign: TextAlign.center),
+      ] else ...[
         Row(children: [
-          Expanded(child: Text(reply ? '답장이 왔어요' : '강변 우체국', style: const TextStyle(fontSize: 13, color: paperSoft))),
+          Expanded(child: label),
           CustomPaint(size: const Size(22, 22), painter: _StarProgress(done ? 5 : 0, 5, onPaper: true)),
         ]),
         const SizedBox(height: 6),
         Text(l.title, style: jua(26, paperInk)),
-        const SizedBox(height: 12),
-        if (!reply) body(l.body),
-        if (reply || (done && seen)) ...[
-          if (!reply) const SizedBox(height: 14),
-          if (!reply) const Text('답장', style: TextStyle(fontSize: 13, color: paperSoft)),
-          body(l.reply),
-        ],
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerRight,
-          child: Text('— ${l.from}', style: const TextStyle(fontSize: 14, color: paperSoft)),
-        ),
-        const SizedBox(height: 14),
-        Container(height: 1, color: const Color(0x33603F1E)),
-        const SizedBox(height: 12),
-        if (reply || (done && seen))
-          Row(children: [
-            _BoatBadge(art: art, look: game.look.value, tier: game.boatTier, width: 40, star: true, glow: false),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('선물 · ${l.reward}', style: jua(18, paperInk)),
-                const SizedBox(height: 2),
-                Text(l.rewardNote, style: const TextStyle(fontSize: 13, color: paperSoft)),
-              ]),
-            ),
-          ])
-        else
-          Row(children: [
-            CustomPaint(size: const Size(34, 34), painter: _StarProgress(game.stars.value.toDouble(), l.goal, onPaper: true)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(done ? '창가에 별을 달았어요. 다음 출발 때 답장이 와요.' : '${l.howTo}  (${game.stars.value}/${l.goal})',
-                  style: const TextStyle(fontSize: 14, height: 1.4, color: paperInk)),
-            ),
-          ]),
-        const SizedBox(height: 18),
-        if (reply)
-          _GoButton('돛에 별을 달고 출발', _departAfterReply, autofocus: true)
-        else
-          _GoButton('출발하기', _start, autofocus: true),
-        const SizedBox(height: 6),
-        TextButton(
+      ],
+      const SizedBox(height: 14),
+      Text(l.to, style: jua(19, paperInk)),
+      const SizedBox(height: 6),
+      if (!reply) body(l.body),
+      if (reply || (done && seen)) ...[
+        if (!reply) const SizedBox(height: 14),
+        if (!reply) const Text('답장', style: TextStyle(fontSize: 13, color: paperSoft)),
+        body(l.reply),
+      ],
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerRight,
+        child: Text('— ${l.from}', style: const TextStyle(fontSize: 14, color: paperSoft)),
+      ),
+      const SizedBox(height: 14),
+      Container(height: 1, color: const Color(0x30243549)),
+      const SizedBox(height: 12),
+      if (reply || (done && seen))
+        Row(children: [
+          _BoatBadge(art: art, look: game.look.value, tier: game.boatTier, width: 40, star: true, glow: false),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('선물 · ${l.reward}', style: jua(18, paperInk)),
+              const SizedBox(height: 2),
+              Text(keepAll(l.rewardNote), semanticsLabel: l.rewardNote, style: const TextStyle(fontSize: 13, color: paperSoft)),
+            ]),
+          ),
+        ])
+      else
+        Row(children: [
+          CustomPaint(size: const Size(34, 34), painter: _StarProgress(game.stars.value.toDouble(), l.goal, onPaper: true)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(keepAll(done ? '창가에 별을 달았어요. 다음 출발 때 답장이 와요.' : '${l.howTo}  (${game.stars.value}/${l.goal})'),
+                style: const TextStyle(fontSize: 14, height: 1.4, color: paperInk)),
+          ),
+        ]),
+    ]);
+    final go = reply ? _GoButton('돛에 별을 달고 출발', _departAfterReply, autofocus: true) : _GoButton('출발하기', _start, autofocus: true);
+    Widget fold(Color color) => TextButton(
           onPressed: _closePaper,
-          style: TextButton.styleFrom(foregroundColor: paperSoft, minimumSize: const Size.fromHeight(44)),
+          style: TextButton.styleFrom(foregroundColor: color, minimumSize: const Size.fromHeight(44)),
           child: const Text('접어 두기', style: TextStyle(fontSize: 15)),
+        );
+    if (paperImg == null) {
+      // 그림이 없을 때(테스트, 읽기 실패): 단색 종이 카드 안에 버튼까지 둡니다.
+      return Container(
+        constraints: const BoxConstraints(maxWidth: 340),
+        padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+        decoration: BoxDecoration(
+          color: paperColor,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: const Color(0xFFE2D3B0)),
+          boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 40, offset: Offset(0, 16))],
         ),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          letter,
+          const SizedBox(height: 18),
+          go,
+          const SizedBox(height: 6),
+          fold(paperSoft),
+        ]),
+      );
+    }
+    // 편지지 그림 위에 글을 얹고, 버튼은 종이 아래 강물 위에 둡니다.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 360),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _LetterPaper(image: paperImg, child: letter),
+        const SizedBox(height: 12),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: go),
+        const SizedBox(height: 4),
+        fold(soft),
       ]),
     );
   }
+}
+
+/// 편지지 그림(letter_paper, 4:5) 위에 글을 얹습니다.
+///
+/// 글은 그림의 권장 영역(가로 12~88%, 세로 12~76%) 안에 둡니다. 글이 길거나 글자를 크게 키워 넘치면
+/// 무늬 없는 가운데 부분만 세로로 늘립니다. 아래쪽 종이배·연꽃 그림과 위쪽 접힌 모서리는 비율 그대로입니다.
+class _LetterPaper extends StatelessWidget {
+  const _LetterPaper({required this.image, required this.child});
+  final ui.Image image;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (_, box) {
+      final w = box.maxWidth;
+      final h0 = w * image.height / image.width;
+      return CustomPaint(
+        painter: _LetterPaperPainter(image),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: h0),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(w * .13, h0 * .085, w * .13, h0 * .25),
+            child: child,
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _LetterPaperPainter extends CustomPainter {
+  const _LetterPaperPainter(this.image);
+  final ui.Image image;
+
+  @override
+  void paint(Canvas c, Size size) {
+    final iw = image.width.toDouble(), ih = image.height.toDouble();
+    final s = size.width / iw;
+    // 종이 그림자. 그림 바깥의 투명 여백(약 3%)을 뺀 종이 모양에 맞춥니다.
+    c.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTRB(size.width * .05, size.height * .05, size.width * .95, size.height * .97), const Radius.circular(8)),
+        Paint()
+          ..color = const Color(0x8C000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18));
+    c.save();
+    c.scale(s);
+    // 가운데(가로 15~85%, 세로 20~62%)만 늘어나는 9조각 그리기. 크기가 원래 비율이면 늘어나지 않습니다.
+    c.drawImageNine(image, Rect.fromLTRB(iw * .15, ih * .2, iw * .85, ih * .62),
+        Rect.fromLTWH(0, 0, iw, size.height / s), Paint()..filterQuality = FilterQuality.medium);
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(_LetterPaperPainter old) => old.image != image;
 }
 
 /// 메뉴의 접힌 편지. 누르면 편지(또는 답장)를 펼칩니다.
@@ -1154,7 +1251,7 @@ class _LetterResult extends StatelessWidget {
                     const SizedBox(height: 2),
                     const Text('다음 출발 때 답장이 와요', style: TextStyle(fontSize: 13, color: muted)),
                   ])
-                : Text(text, style: const TextStyle(fontSize: 14, height: 1.35, color: soft)),
+                : Text(keepAll(text), style: const TextStyle(fontSize: 14, height: 1.35, color: soft)),
           ),
         ]),
       ),

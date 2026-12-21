@@ -1,5 +1,8 @@
+import 'dart:ui' as ui;
+
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:river_lantern/art.dart';
 import 'package:river_lantern/game.dart';
 import 'package:river_lantern/letters.dart';
 import 'package:river_lantern/sound.dart';
@@ -12,8 +15,8 @@ Future<RiverGame> gameWith([Map<String, Object> saved = const {}]) async {
 }
 
 /// 같은 저장소로 앱을 다시 켠 것처럼 새 게임을 만듭니다.
-RiverGame reopen(Store store) {
-  final game = RiverGame(store, Sfx(muted: true));
+RiverGame reopen(Store store, {Art? art}) {
+  final game = RiverGame(store, Sfx(muted: true), art: art);
   game.onGameResize(Vector2(390, 660));
   return game;
 }
@@ -142,5 +145,60 @@ void main() {
     game.pause();
     game.toMenu();
     expect(reopen(game.store).stars.value, 2);
+  });
+
+  test('집이 화면에 있을 때 완성하면, 별은 흘러가는 집의 창문을 따라가 별 자리에 내려앉는다', () async {
+    final game = await gameWith({'flutter.river-lantern-letter1': firstLetter.goal - 1});
+    game.start();
+    game.untilNext = 1e9;
+    game.dist = 40; // 집이 배 조금 앞(약 225px 위)에 보이는 거리
+    collect(game, 1);
+    const landing = Offset(0, (houseStarY - houseWindowY) * houseDrawW / houseArtW);
+    Offset? last;
+    for (var i = 0; i < 120 && game.starFly != null; i++) {
+      game.update(1 / 60);
+      final f = game.starFly;
+      if (f == null) break;
+      expect(f.to, game.housePos()! + landing);
+      last = f.pos;
+    }
+    expect(game.starFly, isNull);
+    // 마지막으로 그린 별은 그때의 별 자리에서 한 프레임 이동 거리 안에 있습니다.
+    expect((last! - (game.housePos()! + landing)).distance, lessThan(game.speed / 60 + 1));
+    // 코드 그림에서는 창이 0.5초에 걸쳐 켜지기 시작합니다(그림이 있으면 바로 켜진 집으로 바뀜).
+    expect(game.houseLight, greaterThan(0));
+  });
+
+  testWidgets('그림으로 집과 날아가는 별, 깜박임, 돛의 별을 오류 없이 그린다', (tester) async {
+    final art = (await tester.runAsync(Art.load))!;
+    SharedPreferences.setMockInitialValues({'flutter.river-lantern-letter1': firstLetter.goal - 1});
+    final store = await Store.open();
+    void draw(RiverGame g) {
+      final rec = ui.PictureRecorder();
+      g.render(ui.Canvas(rec));
+      rec.endRecording().dispose();
+    }
+
+    final game = reopen(store, art: art)..start();
+    game.untilNext = 1e9;
+    game.dist = 40;
+    collect(game, 1);
+    for (var i = 0; i < 90; i++) {
+      game.update(1 / 60);
+      draw(game);
+    }
+    expect(game.houseLight, 1);
+
+    // 다음 판: 답장을 읽고 돛에 별을 단 채, 집 앞에서 창문이 깜박입니다.
+    game.readReply();
+    final next = reopen(store, art: art)..start();
+    next.untilNext = 1e9;
+    expect(next.deco.value, decoStar);
+    next.dist = 40;
+    for (var i = 0; i < 120; i++) {
+      next.update(1 / 60);
+      draw(next);
+    }
+    expect(next.houseBlink, greaterThan(0));
   });
 }

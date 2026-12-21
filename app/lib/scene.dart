@@ -28,6 +28,9 @@ class Scene {
 
   final Art art;
 
+  /// 돛에 다는 별(첫 편지 선물).
+  late final _star = art.of(themes[ThemeId.moonlight.index], 'star');
+
   final _p = Paint()..filterQuality = FilterQuality.medium;
   final _atlas = Paint()..filterQuality = FilterQuality.medium;
   final _line = Paint()..strokeCap = StrokeCap.round;
@@ -376,7 +379,7 @@ class Scene {
       _sprite(c, img, x, y + 12 - h / 2 + bob, boatDrawW, h: h, a: alpha, rot: tilt, pivot: (h / 2 - 8) / h);
     }
     // 별 편지호 장식: 돛 오른쪽 면의 별. 회전 중심은 배 그림과 같은 y + 4.
-    if (g.deco.value == decoStar) drawSailStar(c, x, y + 4 + bob, tilt, a);
+    if (g.deco.value == decoStar) drawSailStar(c, x, y + 4 + bob, tilt, a, img: _star);
   }
 
   /// 레벨별 배 그림을 아직 읽지 못했을 때의 기본 배(테마 그림 + 공통 물살·촛불 빛).
@@ -399,7 +402,7 @@ class Scene {
 
     hull(to, a);
     if (k < 1 && from != to) hull(from, a * (1 - k));
-    if (g.deco.value == decoStar) drawSailStar(c, x, y + 4, tilt, a);
+    if (g.deco.value == decoStar) drawSailStar(c, x, y + 4, tilt, a, img: _star);
   }
 
   void _deck(Canvas c, RiverGame g, Deck d) {

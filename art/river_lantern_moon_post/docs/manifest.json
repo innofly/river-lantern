@@ -1,0 +1,44 @@
+{
+  "basePath": "assets/images/",
+  "files": [
+    {
+      "path": "river_lantern/moonlight/house_off.png",
+      "width": 1299,
+      "height": 1211
+    },
+    {
+      "path": "river_lantern/moonlight/house_on.png",
+      "width": 1299,
+      "height": 1211
+    },
+    {
+      "path": "river_lantern/moonlight/letter_paper.png",
+      "width": 1122,
+      "height": 1402
+    },
+    {
+      "path": "river_lantern/moonlight/star.png",
+      "width": 1254,
+      "height": 1254
+    }
+  ],
+  "house": {
+    "starWidthPx": 306,
+    "starCenterPx": [
+      643,
+      762.5
+    ],
+    "windowCenterPx": [
+      643,
+      768
+    ]
+  },
+  "letter": {
+    "textRectLTRB": [
+      0.12,
+      0.12,
+      0.88,
+      0.76
+    ]
+  }
+}
