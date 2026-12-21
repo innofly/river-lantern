@@ -2,6 +2,8 @@
 // 그림 파일 이름, 그리는 크기, 색을 한곳에 모았습니다. 그림은 art.dart가 읽고 scene.dart가 그립니다.
 import 'dart:ui';
 
+import 'progress.dart' show boatTiers;
+
 enum ThemeId { moonlight, hanji, festival }
 
 /// 강둑에 따로 놓는 장식(버드나무, 연꽃, 한옥 등).
@@ -131,6 +133,19 @@ const commonImages = [
 ];
 
 const artRoot = 'assets/images/river_lantern';
+
+/// 레벨별 배의 세 층. 이 순서(뒤에서 앞으로)로 그립니다.
+const boatLayers = ['glow', 'wake', 'boat'];
+
+/// 레벨별 배 그림 경로. [tier]는 boatTiers 안의 순서입니다.
+String boatPath(RiverTheme t, int tier, String layer) => '$artRoot/boats/${t.folder}/${boatTiers[tier].file}_$layer.webp';
+
+/// 레벨별 배 그림 전체 경로. 시작할 때 모두 읽지 않고, 쓰는 단계만 그때그때 읽습니다(Art.boats).
+List<String> allBoatPaths() => [
+      for (final t in themes)
+        for (var i = 0; i < boatTiers.length; i++)
+          for (final l in boatLayers) boatPath(t, i, l),
+    ];
 
 /// 앱에 넣는 모든 그림 경로.
 List<String> allArtPaths() => [

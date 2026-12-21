@@ -333,9 +333,51 @@ class Scene {
     }
   }
 
+  /// 종이배. 레벨별 배(발광 → 물결 → 배 순서로 겹침)를 그리고, 그 그림을 아직 읽지 않았으면 기본 배를 그립니다.
+  ///
+  /// 기준점 (x, y)에 대한 각 층의 자리(그림 팩 manifest.json, 화면 폭 390 기준 논리 px):
+  /// 발광 (−56, −56, 112×96), 물결 (−35, 0, 폭 70), 배 (−28, 12 − 높이, 폭 56). 배 밑이 늘 y + 12에 닿습니다.
+  /// 그림 크기는 판정과 상관없습니다(판정 반지름은 game.dart의 boatRadius).
   void _boat(Canvas c, RiverGame g, RiverTheme to, RiverTheme from, double k) {
     final (x, y, tilt, a) = g.boatPose();
     if (a <= 0) return;
+    final tier = g.boatTier;
+    final blend = k < 1 && from != to;
+    if (art.boat(to, tier, 'boat') == null || (blend && art.boat(from, tier, 'boat') == null)) {
+      _plainBoat(c, g, x, y, tilt, a, to, from, k);
+      return;
+    }
+    final moving = (g.boatTx - g.boatX).abs().clamp(0.0, 60.0) / 60;
+    final fast = (g.speed / 470).clamp(0.0, 1.0);
+    final sets = [(to, a), if (blend) (from, a * (1 - k))];
+
+    // 발광: 숨 쉬듯 천천히 밝아졌다 어두워집니다. 배를 따라 조금 기웁니다.
+    final breath = math.sin(g.t * 2.1);
+    for (final (t, alpha) in sets) {
+      final img = art.boat(t, tier, 'glow')!;
+      _sprite(c, img, x + tilt * 6, y - 8, 112 * (1 + .035 * breath), h: 96 * (1 + .035 * breath),
+          a: alpha * (.82 + .18 * breath));
+    }
+    // 물결: 빠를수록, 옆으로 움직일수록 길고 진해집니다. 물살에 맞춰 폭이 살짝 출렁입니다.
+    final ripple = math.sin(g.t * 5.2);
+    for (final (t, alpha) in sets) {
+      final img = art.boat(t, tier, 'wake')!;
+      final w = 70 * (1 + .12 * fast + .08 * moving + .025 * ripple);
+      final h = 70 * _aspect(img) * (1 + .3 * fast + .15 * moving);
+      _sprite(c, img, x, y + h / 2, w, h: h, a: alpha * (.7 + .2 * fast + .1 * moving), rot: tilt * .4);
+    }
+    // 배: 물 위에서 살짝 오르내리고, 움직이는 방향으로 기웁니다. 배 몸통 근처를 중심으로 돕니다.
+    final bob = math.sin(g.t * 2.4) * .8;
+    for (final (t, alpha) in sets) {
+      final img = art.boat(t, tier, 'boat')!;
+      final h = boatDrawW * _aspect(img);
+      _sprite(c, img, x, y + 12 - h / 2 + bob, boatDrawW, h: h, a: alpha, rot: tilt, pivot: (h / 2 - 8) / h);
+    }
+  }
+
+  /// 레벨별 배 그림을 아직 읽지 못했을 때의 기본 배(테마 그림 + 공통 물살·촛불 빛).
+  void _plainBoat(Canvas c, RiverGame g, double x, double y, double tilt, double a, RiverTheme to, RiverTheme from,
+      double k) {
     // 뱃자국: 빠를수록, 옆으로 움직일수록 진해집니다.
     final wake = art.common('fx/wake');
     final moving = (g.boatTx - g.boatX).abs().clamp(0.0, 60.0) / 60;

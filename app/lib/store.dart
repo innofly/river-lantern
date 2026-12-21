@@ -20,6 +20,12 @@ class Store {
   String get diff => _p.getString('$_key-diff') ?? 'normal';
   set diff(String v) => _p.setString('$_key-diff', v);
 
+  /// 지금까지 모은 경험치(레벨은 이 값에서 계산합니다. progress.dart).
+  /// 웹 버전에는 없는 값이라 다른 키와 달리 'river-lantern-best-' 아래에 두지 않습니다.
+  int get xp => _p.getInt(_xpKey) ?? 0;
+  set xp(int v) => _p.setInt(_xpKey, v);
+  static const _xpKey = 'river-lantern-xp';
+
   bool get muted => _p.getBool('$_key-mute') ?? false;
   set muted(bool v) => _p.setBool('$_key-mute', v);
 }

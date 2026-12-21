@@ -11,6 +11,7 @@ import 'level.dart';
 import 'paint.dart';
 import 'scene.dart';
 import 'sound.dart';
+import 'progress.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -173,6 +174,8 @@ class RiverGame extends FlameGame {
         _scene = art == null ? null : Scene(art) {
     diff = diffs[store.diff] ?? diffs['normal']!;
     best.value = store.best(diff.id);
+    xp = effectiveXp(store.xp);
+    level.value = levelForXp(xp);
   }
 
   final Store store;
@@ -212,6 +215,16 @@ class RiverGame extends FlameGame {
 
   /// 지금 구간의 화면 테마 순서(theme.dart). 상단 점수판이 이 값을 보고 테마를 바꿉니다.
   final look = ValueNotifier(0);
+
+  /// 지금까지 모은 경험치와 레벨. 한 판이 끝날 때 점수만큼 오릅니다.
+  int xp = 0;
+  final level = ValueNotifier(1);
+
+  /// 지금 레벨에서 쓰는 배(progress.dart의 boatTiers 순서).
+  int get boatTier => tierForLevel(level.value);
+
+  /// 마지막 판의 경험치 결과. 게임 오버 화면에서 씁니다.
+  RunReward? reward;
 
   late Diff diff;
   String cause = 'rock';
@@ -403,6 +416,7 @@ class RiverGame extends FlameGame {
     crashT = shake = inv = flash = 0;
     lastPattern = null;
     newBest = false;
+    reward = null;
     score.value = 0;
     lives.value = maxLives;
     boatX = boatTx = W / 2;
@@ -847,7 +861,20 @@ class RiverGame extends FlameGame {
       store.setBest(diff.id, s);
       Future.delayed(const Duration(milliseconds: 300), () => sfx.play('best.wav'));
     }
+    _addXp(s);
     phase.value = Phase.over;
+  }
+
+  /// 점수를 경험치로 쌓습니다. 레벨이 오르면 소리를 내고, 새 배를 얻으면 그 그림을 미리 읽어 둡니다.
+  void _addXp(int gain) {
+    final r = reward = RunReward(xpBefore: xp, gain: math.max(0, gain));
+    xp = r.xpAfter;
+    store.xp = xp;
+    level.value = r.levelAfter;
+    if (r.newBoat != null) art?.boats(boatTier).catchError((_) {});
+    if (r.leveledUp) {
+      Future.delayed(Duration(milliseconds: newBest ? 1100 : 500), () => sfx.play('levelup.wav'));
+    }
   }
 
   // ---------- 그리기 ----------

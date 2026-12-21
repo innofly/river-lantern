@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'art.dart';
 import 'game.dart';
 import 'paint.dart';
+import 'progress.dart';
 import 'sound.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -27,6 +28,8 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   // 저장 기록과 그림을 함께 읽습니다. 그림을 못 읽으면 예전처럼 코드로 그린 화면으로 시작합니다.
   final (store, art) = await (Store.open(), Art.load().then<Art?>((a) => a, onError: (_) => null)).wait;
+  // 지금 레벨의 배 그림도 먼저 읽어 둡니다. 실패해도 기본 배로 플레이할 수 있습니다.
+  await art?.boats(tierForLevel(levelForXp(effectiveXp(store.xp)))).catchError((_) {});
   runApp(RiverApp(store: store, art: art));
 }
 
@@ -372,6 +375,8 @@ class _GameScreenState extends State<GameScreen> {
       rule(const _RockIcon(), '바위·통나무 피하기 · 배 3척'),
       rule(const _LanternIcon(), '등불 연속 수집 ×2, ×3'),
       rule(const _GrazeIcon(), '아슬아슬 스치면 보너스'),
+      const SizedBox(height: 4),
+      _LevelPanel(game: game, art: art),
       const SizedBox(height: 12),
       const Text('난이도', style: TextStyle(fontSize: 14, color: muted)),
       const SizedBox(height: 6),
@@ -424,6 +429,10 @@ class _GameScreenState extends State<GameScreen> {
       const SizedBox(height: 8),
       Text('${game.section.name}까지 · ${game.dist.floor()}m',
           style: const TextStyle(fontSize: 14, color: muted), textAlign: TextAlign.center),
+      if (game.reward case final r?) ...[
+        const SizedBox(height: 12),
+        _RewardPanel(key: ObjectKey(r), reward: r, art: art, look: game.look.value),
+      ],
       const SizedBox(height: 16),
       _GoButton('다시 하기', _start, autofocus: true),
       const SizedBox(height: 12),
@@ -686,5 +695,211 @@ class _ThemedPanel extends StatelessWidget {
       ),
       child,
     ]);
+  }
+}
+
+
+// ---------------------------------------------------------------- 레벨과 배
+
+/// 레벨별 종이배 그림(발광, 물결, 배를 겹친 것). [width]는 배 폭이고, 그림 전체는 그 2배 폭입니다.
+/// 그림을 아직 읽지 않았거나 그림이 없으면 작은 기본 배를 그립니다.
+class _BoatBadge extends StatelessWidget {
+  const _BoatBadge({required this.art, required this.look, required this.tier, this.width = 40});
+  final Art? art;
+  final int look;
+  final int tier;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = width / 56;
+    final size = Size(112 * k, 96 * k);
+    final a = art;
+    Widget plain() => SizedBox.fromSize(
+          size: size,
+          child: const Center(child: CustomPaint(size: Size(26, 20), painter: _MiniBoat())),
+        );
+    if (a == null) return plain();
+    return FutureBuilder(
+      future: a.boats(tier),
+      builder: (_, snap) {
+        final t = themes[look];
+        final layers = [for (final l in boatLayers) a.boat(t, tier, l)];
+        if (layers.any((i) => i == null)) return plain();
+        return CustomPaint(size: size, painter: _BoatBadgePainter(layers.cast<ui.Image>(), k));
+      },
+    );
+  }
+}
+
+class _BoatBadgePainter extends CustomPainter {
+  _BoatBadgePainter(this.layers, this.k);
+  final List<ui.Image> layers;
+  final double k;
+
+  @override
+  void paint(Canvas c, Size s) {
+    final p = Paint()..filterQuality = FilterQuality.medium;
+    // 기준점은 배 밑에서 12 위, 그림 한가운데. 자리는 scene.dart의 _boat와 같습니다.
+    const ox = 56.0, oy = 56.0;
+    Rect src(ui.Image i) => Rect.fromLTWH(0, 0, i.width.toDouble(), i.height.toDouble());
+    final [glow, wake, boat] = layers;
+    final wh = 70 * wake.height / wake.width, bh = 56 * boat.height / boat.width;
+    c.scale(k);
+    c.drawImageRect(glow, src(glow), const Rect.fromLTWH(ox - 56, oy - 56, 112, 96), p);
+    c.drawImageRect(wake, src(wake), Rect.fromLTWH(ox - 35, oy, 70, wh), p);
+    c.drawImageRect(boat, src(boat), Rect.fromLTWH(ox - 28, oy + 12 - bh, 56, bh), p);
+  }
+
+  @override
+  bool shouldRepaint(_BoatBadgePainter old) => old.layers != layers || old.k != k;
+}
+
+/// 경험치 막대.
+class _XpBar extends StatelessWidget {
+  const _XpBar(this.value);
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: SizedBox(
+        height: 8,
+        child: Stack(fit: StackFit.expand, children: [
+          const ColoredBox(color: Color(0x1FFFFFFF)),
+          FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: value.clamp(0.0, 1.0),
+            child: const DecoratedBox(
+              decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFFD27A), glow])),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 메뉴의 레벨 칸: 지금 배, 레벨, 경험치 막대, 다음에 얻을 배.
+class _LevelPanel extends StatelessWidget {
+  const _LevelPanel({required this.game, required this.art});
+  final RiverGame game;
+  final Art? art;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: game.level,
+      builder: (_, level, _) {
+        final tier = boatTiers[game.boatTier];
+        final next = nextTier(level);
+        final progress = levelProgress(game.xp);
+        final nextText = next == null ? '모든 배를 모았어요' : '다음 배 ${next.name} · Lv.${next.level}';
+        return Semantics(
+          label: '레벨 $level, ${tier.name}, 다음 레벨까지 ${(progress * 100).floor()}퍼센트. $nextText',
+          excludeSemantics: true,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+            decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              _BoatBadge(art: art, look: game.look.value, tier: game.boatTier, width: 44),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                    Text('Lv.$level', style: jua(20, cream)),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(tier.name, style: const TextStyle(fontSize: 14, color: soft), overflow: TextOverflow.ellipsis),
+                    ),
+                  ]),
+                  const SizedBox(height: 6),
+                  _XpBar(progress),
+                  const SizedBox(height: 5),
+                  Text(nextText, style: const TextStyle(fontSize: 12.5, color: muted)),
+                ]),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 게임 오버 화면의 경험치 칸. 경험치 막대가 차오르고, 레벨이 오르거나 새 배를 얻으면 알려 줍니다.
+class _RewardPanel extends StatelessWidget {
+  const _RewardPanel({super.key, required this.reward, required this.art, required this.look});
+  final RunReward reward;
+  final Art? art;
+  final int look;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = reward;
+    final boat = r.newBoat;
+    return Semantics(
+      label: [
+        '경험치 ${r.gain} 획득',
+        if (r.leveledUp) '레벨 업, 레벨 ${r.levelAfter}' else '레벨 ${r.levelAfter}',
+        if (boat != null) '새 배 ${boat.name}을 얻었어요',
+      ].join('. '),
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: r.xpBefore.toDouble(), end: r.xpAfter.toDouble()),
+        duration: Duration(milliseconds: r.gain == 0 ? 1 : 1400),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, _) {
+          final xp = v.round();
+          final level = levelForXp(xp);
+          final up = level > r.levelBefore;
+          final got = boat != null && level >= boat.level;
+          return Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+            decoration: BoxDecoration(
+              color: up ? const Color(0x1AFFB84D) : const Color(0x0DFFFFFF),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: up ? const Color(0x55FFB84D) : const Color(0x00000000)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text('경험치 +${r.gain}', style: jua(17, cream))),
+                Text('Lv.$level', style: jua(17, up ? glow : ink)),
+              ]),
+              const SizedBox(height: 7),
+              _XpBar(levelProgress(xp)),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOut,
+                alignment: Alignment.topCenter,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if (up) ...[
+                    const SizedBox(height: 10),
+                    Text('레벨 업!  Lv.$level', style: jua(22, glow), textAlign: TextAlign.center),
+                  ],
+                  if (got) ...[
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      _BoatBadge(art: art, look: look, tier: boatTiers.indexOf(boat), width: 44),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Text('새 배를 얻었어요', style: TextStyle(fontSize: 13, color: soft)),
+                          const SizedBox(height: 2),
+                          Text(boat.name, style: jua(22, cream)),
+                          const SizedBox(height: 2),
+                          const Text('다음 판부터 이 배로 떠나요', style: TextStyle(fontSize: 12.5, color: muted)),
+                        ]),
+                      ),
+                    ]),
+                  ],
+                ]),
+              ),
+            ]),
+          );
+        },
+      ),
+    );
   }
 }

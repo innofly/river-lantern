@@ -146,4 +146,11 @@ for i in range(fade):
     loop[i] = raw[n + i] * (1 - k) + raw[i] * k
 peak = max(abs(v) for v in loop) or 1
 save('river.wav', [v / peak * 0.5 for v in loop])
+# 레벨 업: 위로 오르는 다섯 음 + 맑은 여운. 강물 소리 뒤에 만들어 다른 소리의 난수 순서를 바꾸지 않음
+s = buf(1.3)
+for i, f in enumerate([523, 659, 784, 1047, 1319]):
+    tone(s, f, 0.32, 'triangle', 0.12, i * 0.08)
+tone(s, 1568, 0.8, 'sine', 0.06, 0.4)
+tone(s, 2093, 0.6, 'sine', 0.035, 0.48)
+save('levelup.wav', s)
 print('done')

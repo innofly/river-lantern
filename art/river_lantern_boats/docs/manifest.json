@@ -1,0 +1,1189 @@
+{
+  "basePath": "assets/images/",
+  "referenceWidth": 390,
+  "anchor": "drawBoat(x, y)",
+  "rectFormat": [
+    "left",
+    "top",
+    "width",
+    "height"
+  ],
+  "sets": [
+    {
+      "theme": "moonlight",
+      "level": 1,
+      "name": "첫 항해",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/moonlight/lv001_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/moonlight/lv001_wake.png",
+          "pixels": [
+            572,
+            230
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            28.147
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/moonlight/lv001_boat.png",
+          "pixels": [
+            450,
+            352
+          ],
+          "rect": [
+            -28.0,
+            -31.804,
+            56.0,
+            43.804
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "moonlight",
+      "level": 5,
+      "name": "촛불배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/moonlight/lv005_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/moonlight/lv005_wake.png",
+          "pixels": [
+            575,
+            239
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            29.096
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/moonlight/lv005_boat.png",
+          "pixels": [
+            451,
+            353
+          ],
+          "rect": [
+            -28.0,
+            -31.831,
+            56.0,
+            43.831
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "moonlight",
+      "level": 10,
+      "name": "꽃잎배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/moonlight/lv010_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/moonlight/lv010_wake.png",
+          "pixels": [
+            571,
+            230
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            28.196
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/moonlight/lv010_boat.png",
+          "pixels": [
+            450,
+            360
+          ],
+          "rect": [
+            -28.0,
+            -32.8,
+            56.0,
+            44.8
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "moonlight",
+      "level": 20,
+      "name": "달빛배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/moonlight/lv020_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/moonlight/lv020_wake.png",
+          "pixels": [
+            575,
+            249
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            30.313
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/moonlight/lv020_boat.png",
+          "pixels": [
+            453,
+            362
+          ],
+          "rect": [
+            -28.0,
+            -32.751,
+            56.0,
+            44.751
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "moonlight",
+      "level": 30,
+      "name": "연꽃배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/moonlight/lv030_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/moonlight/lv030_wake.png",
+          "pixels": [
+            572,
+            245
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            29.983
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/moonlight/lv030_boat.png",
+          "pixels": [
+            455,
+            365
+          ],
+          "rect": [
+            -28.0,
+            -32.923,
+            56.0,
+            44.923
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "moonlight",
+      "level": 50,
+      "name": "황금배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/moonlight/lv050_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/moonlight/lv050_wake.png",
+          "pixels": [
+            576,
+            245
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            29.774
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/moonlight/lv050_boat.png",
+          "pixels": [
+            457,
+            367
+          ],
+          "rect": [
+            -28.0,
+            -32.972,
+            56.0,
+            44.972
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "moonlight",
+      "level": 70,
+      "name": "별빛배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/moonlight/lv070_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/moonlight/lv070_wake.png",
+          "pixels": [
+            572,
+            236
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            28.881
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/moonlight/lv070_boat.png",
+          "pixels": [
+            453,
+            374
+          ],
+          "rect": [
+            -28.0,
+            -34.234,
+            56.0,
+            46.234
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "moonlight",
+      "level": 100,
+      "name": "천상의 배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/moonlight/lv100_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/moonlight/lv100_wake.png",
+          "pixels": [
+            578,
+            241
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            29.187
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/moonlight/lv100_boat.png",
+          "pixels": [
+            459,
+            392
+          ],
+          "rect": [
+            -28.0,
+            -35.826,
+            56.0,
+            47.826
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "hanji",
+      "level": 1,
+      "name": "첫 항해",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/hanji/lv001_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/hanji/lv001_wake.png",
+          "pixels": [
+            563,
+            227
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            28.224
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/hanji/lv001_boat.png",
+          "pixels": [
+            450,
+            371
+          ],
+          "rect": [
+            -28.0,
+            -34.169,
+            56.0,
+            46.169
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "hanji",
+      "level": 5,
+      "name": "촛불배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/hanji/lv005_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/hanji/lv005_wake.png",
+          "pixels": [
+            572,
+            233
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            28.514
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/hanji/lv005_boat.png",
+          "pixels": [
+            453,
+            369
+          ],
+          "rect": [
+            -28.0,
+            -33.616,
+            56.0,
+            45.616
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "hanji",
+      "level": 10,
+      "name": "꽃잎배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/hanji/lv010_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/hanji/lv010_wake.png",
+          "pixels": [
+            559,
+            223
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            27.925
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/hanji/lv010_boat.png",
+          "pixels": [
+            457,
+            373
+          ],
+          "rect": [
+            -28.0,
+            -33.707,
+            56.0,
+            45.707
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "hanji",
+      "level": 20,
+      "name": "달빛배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/hanji/lv020_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/hanji/lv020_wake.png",
+          "pixels": [
+            570,
+            223
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            27.386
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/hanji/lv020_boat.png",
+          "pixels": [
+            457,
+            371
+          ],
+          "rect": [
+            -28.0,
+            -33.462,
+            56.0,
+            45.462
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "hanji",
+      "level": 30,
+      "name": "연꽃배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/hanji/lv030_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/hanji/lv030_wake.png",
+          "pixels": [
+            562,
+            234
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            29.146
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/hanji/lv030_boat.png",
+          "pixels": [
+            451,
+            364
+          ],
+          "rect": [
+            -28.0,
+            -33.197,
+            56.0,
+            45.197
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "hanji",
+      "level": 50,
+      "name": "황금배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/hanji/lv050_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/hanji/lv050_wake.png",
+          "pixels": [
+            570,
+            244
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            29.965
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/hanji/lv050_boat.png",
+          "pixels": [
+            456,
+            368
+          ],
+          "rect": [
+            -28.0,
+            -33.193,
+            56.0,
+            45.193
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "hanji",
+      "level": 70,
+      "name": "별빛배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/hanji/lv070_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/hanji/lv070_wake.png",
+          "pixels": [
+            564,
+            239
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            29.663
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/hanji/lv070_boat.png",
+          "pixels": [
+            449,
+            379
+          ],
+          "rect": [
+            -28.0,
+            -35.269,
+            56.0,
+            47.269
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "hanji",
+      "level": 100,
+      "name": "천상의 배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/hanji/lv100_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/hanji/lv100_wake.png",
+          "pixels": [
+            573,
+            235
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            28.709
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/hanji/lv100_boat.png",
+          "pixels": [
+            455,
+            380
+          ],
+          "rect": [
+            -28.0,
+            -34.769,
+            56.0,
+            46.769
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "festival",
+      "level": 1,
+      "name": "첫 항해",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/festival/lv001_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/festival/lv001_wake.png",
+          "pixels": [
+            533,
+            196
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            25.741
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/festival/lv001_boat.png",
+          "pixels": [
+            459,
+            348
+          ],
+          "rect": [
+            -28.0,
+            -30.458,
+            56.0,
+            42.458
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "festival",
+      "level": 5,
+      "name": "촛불배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/festival/lv005_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/festival/lv005_wake.png",
+          "pixels": [
+            542,
+            206
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            26.605
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/festival/lv005_boat.png",
+          "pixels": [
+            458,
+            348
+          ],
+          "rect": [
+            -28.0,
+            -30.55,
+            56.0,
+            42.55
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "festival",
+      "level": 10,
+      "name": "꽃잎배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/festival/lv010_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/festival/lv010_wake.png",
+          "pixels": [
+            533,
+            200
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            26.266
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/festival/lv010_boat.png",
+          "pixels": [
+            461,
+            349
+          ],
+          "rect": [
+            -28.0,
+            -30.395,
+            56.0,
+            42.395
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "festival",
+      "level": 20,
+      "name": "달빛배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/festival/lv020_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/festival/lv020_wake.png",
+          "pixels": [
+            540,
+            199
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            25.796
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/festival/lv020_boat.png",
+          "pixels": [
+            459,
+            350
+          ],
+          "rect": [
+            -28.0,
+            -30.702,
+            56.0,
+            42.702
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "festival",
+      "level": 30,
+      "name": "연꽃배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/festival/lv030_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/festival/lv030_wake.png",
+          "pixels": [
+            531,
+            197
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            25.97
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/festival/lv030_boat.png",
+          "pixels": [
+            456,
+            351
+          ],
+          "rect": [
+            -28.0,
+            -31.105,
+            56.0,
+            43.105
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "festival",
+      "level": 50,
+      "name": "황금배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/festival/lv050_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/festival/lv050_wake.png",
+          "pixels": [
+            541,
+            197
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            25.49
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/festival/lv050_boat.png",
+          "pixels": [
+            457,
+            351
+          ],
+          "rect": [
+            -28.0,
+            -31.011,
+            56.0,
+            43.011
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "festival",
+      "level": 70,
+      "name": "별빛배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/festival/lv070_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/festival/lv070_wake.png",
+          "pixels": [
+            538,
+            193
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            25.112
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/festival/lv070_boat.png",
+          "pixels": [
+            461,
+            354
+          ],
+          "rect": [
+            -28.0,
+            -31.002,
+            56.0,
+            43.002
+          ]
+        }
+      ]
+    },
+    {
+      "theme": "festival",
+      "level": 100,
+      "name": "천상의 배",
+      "layers": [
+        {
+          "type": "glow",
+          "path": "river_lantern/boats/festival/lv100_glow.png",
+          "pixels": [
+            448,
+            384
+          ],
+          "rect": [
+            -56.0,
+            -56.0,
+            112.0,
+            96.0
+          ]
+        },
+        {
+          "type": "wake",
+          "path": "river_lantern/boats/festival/lv100_wake.png",
+          "pixels": [
+            547,
+            201
+          ],
+          "rect": [
+            -35.0,
+            0.0,
+            70.0,
+            25.722
+          ]
+        },
+        {
+          "type": "boat",
+          "path": "river_lantern/boats/festival/lv100_boat.png",
+          "pixels": [
+            478,
+            353
+          ],
+          "rect": [
+            -28.0,
+            -29.356,
+            56.0,
+            41.356
+          ]
+        }
+      ]
+    }
+  ]
+}

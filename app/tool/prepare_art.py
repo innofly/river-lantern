@@ -1,4 +1,4 @@
-"""원본 그림(art/river_lantern)을 앱용 그림(app/assets/images/river_lantern)으로 만듭니다.
+"""원본 그림(art/river_lantern, art/river_lantern_boats)을 앱용 그림(app/assets/images/river_lantern)으로 만듭니다.
 
 하는 일
 - 화면에 그려지는 크기의 약 3배(고해상도 폰 기준)로 줄입니다. 큰 그림을 작게 그리면 움직일 때 자글거리고
@@ -18,6 +18,7 @@ from PIL import Image
 APP = Path(__file__).resolve().parent.parent
 SRC = APP.parent / 'art' / 'river_lantern' / 'assets' / 'images' / 'river_lantern'
 OUT = APP / 'assets' / 'images' / 'river_lantern'
+BOATS = APP.parent / 'art' / 'river_lantern_boats' / 'assets' / 'images' / 'river_lantern' / 'boats'
 
 # 이름: 결과 그림의 긴 변(px). None이면 원본 크기 그대로.
 # 게임에서 그리는 크기(논리 px)의 약 3배입니다. 숫자는 lib/theme.dart의 그리기 크기와 맞춰 둡니다.
@@ -41,6 +42,10 @@ COMMON = {
     'ui/life_on': None, 'ui/life_off': None, 'ui/timer_fill': None, 'ui/timer_track': None,
     'ui/sound_on': None, 'ui/sound_off': None, 'ui/pause': None, 'ui/resume': None,
 }
+# 레벨별 배(boats/<테마>/lvNNN_<층>.png)의 층별 긴 변. 화면에서 배 폭 56, 물결 폭 70, 발광 112×96으로 그립니다.
+# 발광은 흐린 빛이라 작게 줄여도 차이가 없습니다.
+BOAT_LAYERS = {'boat': 200, 'wake': 240, 'glow': 224}
+
 # 위아래로 이어 붙여 반복하는 그림과 이음새를 섞는 높이(원본 px).
 SEAMLESS = {'bank_left': 220, 'bank_right': 220, 'water': 180}
 
@@ -122,6 +127,16 @@ def main():
         save(im, out, lossless=key.startswith('ui/'))
         total += out.stat().st_size
         print(f'{out.relative_to(APP)}  {im.size[0]}x{im.size[1]}  {out.stat().st_size // 1024}KB')
+    for theme in ('moonlight', 'hanji', 'festival'):
+        for f in sorted((BOATS / theme).glob('lv*.png')):
+            layer = f.stem.split('_', 1)[1]
+            if layer not in BOAT_LAYERS:
+                raise SystemExit(f'처리 규칙이 없는 그림: {f}')
+            im = resize(Image.open(f), BOAT_LAYERS[layer])
+            out = OUT / 'boats' / theme / f'{f.stem}.webp'
+            save(im, out, quality=92)
+            total += out.stat().st_size
+            print(f'{out.relative_to(APP)}  {im.size[0]}x{im.size[1]}  {out.stat().st_size // 1024}KB')
     print(f'합계 {total / 1024 / 1024:.2f}MB')
 
 
