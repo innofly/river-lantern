@@ -571,6 +571,147 @@ void drawBoatBell(Canvas c, double px, double py, double tilt, double alpha, dou
   c.restore();
 }
 
+// ---------- 세 번째 편지: 달과 토끼 ----------
+
+/// 달 토끼 옆모습(앉아서 왼쪽을 봄). 반지름 1인 원 안에 들어갑니다.
+Path _rabbit() {
+  var p = Path();
+  // (가운데 x, y, 폭, 높이, 기울기)
+  for (final (x, y, w, h, rot) in const [
+    (.16, .34, .98, .74, .0), // 몸통
+    (-.3, -.08, .56, .48, .0), // 머리
+    (-.2, -.55, .19, .62, .12), // 앞 귀
+    (.06, -.5, .19, .6, .5), // 뒤 귀
+    (.68, .4, .26, .24, .0), // 꼬리
+    (-.24, .6, .4, .2, .0), // 앞발
+    (.36, .62, .56, .22, .0), // 뒷발
+  ]) {
+    // 기울어진 타원을 다각형으로 만듭니다.
+    final o = Path()
+      ..addPolygon([
+        for (var i = 0; i < 28; i++)
+          () {
+            final a = i * math.pi / 14, u = math.cos(a) * w / 2, v = math.sin(a) * h / 2;
+            return Offset(x + u * math.cos(rot) - v * math.sin(rot), y + u * math.sin(rot) + v * math.cos(rot));
+          }(),
+      ], true);
+    p = Path.combine(PathOperation.union, p, o);
+  }
+  return p;
+}
+
+/// 초승달. 반지름 1인 원 안에 들어갑니다.
+Path _crescent() => Path.combine(
+    PathOperation.difference,
+    Path()..addOval(Rect.fromCircle(center: const Offset(-.06, 0), radius: .8)),
+    Path()..addOval(Rect.fromCircle(center: const Offset(.32, -.16), radius: .66)));
+
+// 모양은 한 번만 만들어 두고, 그릴 때는 크기만 바꿉니다.
+final _rabbitShape = _rabbit(), _crescentShape = _crescent();
+
+/// 물 위에 뜬 문양: 빛나는 둥근 종이에 달 또는 토끼. [pulse](0~1)는 밖으로 퍼지는 고리입니다.
+void drawLampMark(Canvas c, double x, double y, double r, int art, double alpha, {double pulse = 0}) {
+  if (alpha <= 0) return;
+  drawGlow(c, x, y, r * 2, .5 * alpha);
+  c.drawCircle(
+      Offset(x, y),
+      r + 12 * pulse,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = rgba(255, 232, 176, .6 * (1 - pulse) * alpha));
+  drawLampDisc(c, x, y, r, art, alpha);
+}
+
+/// 둥근 종이등의 앞면: 밝은 한지에 그림 하나.
+void drawLampDisc(Canvas c, double x, double y, double r, int art, double alpha) {
+  c.drawCircle(
+      Offset(x, y),
+      r,
+      Paint()
+        ..shader = Gradient.radial(Offset(x, y), r, [
+          rgba(255, 244, 208, alpha),
+          rgba(255, 214, 132, alpha),
+        ], const [.3, 1]));
+  c.drawCircle(
+      Offset(x, y),
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(.8, r * .09)
+        ..color = rgba(164, 88, 40, alpha));
+  c.save();
+  c.translate(x, y);
+  c.scale(r * .76);
+  c.drawPath(art == 1 ? _crescentShape : _rabbitShape,
+      Paint()..color = art == 1 ? rgba(206, 112, 34, alpha) : rgba(122, 66, 50, alpha));
+  c.restore();
+}
+
+/// 어두운 바탕에서 아직 모으지 않은 등: 테두리와 그림만 옅게.
+void drawLampOutline(Canvas c, double x, double y, double r, int art) {
+  const col = Color(0xA6FFE2A8);
+  c.drawCircle(
+      Offset(x, y),
+      r - .7,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..color = col);
+  c.save();
+  c.translate(x, y);
+  c.scale(r * .72);
+  c.drawPath(art == 1 ? _crescentShape : _rabbitShape, Paint()..color = col);
+  c.restore();
+}
+
+/// 다리 아래 고리에 매단 등. (x, y)는 고리 위치. [art]가 0이면 빈 고리만 보입니다.
+void drawHangingLamp(Canvas c, double x, double y, int art, double swing, {double scale = 1, double r = 12}) {
+  final metal = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.6
+    ..color = const Color(0xFFE0B070);
+  c.save();
+  c.translate(x, y);
+  c.rotate(swing);
+  c.drawLine(Offset.zero, const Offset(0, 5), metal);
+  if (art == 0) {
+    // 빈자리: 고리와, 등이 걸릴 자리를 알려 주는 점선 원.
+    c.drawCircle(const Offset(0, 7.5), 2.5, metal);
+    final dash = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = const Color(0x99FFE2A8);
+    for (var i = 0; i < 8; i++) {
+      c.drawArc(Rect.fromCircle(center: Offset(0, 10 + r), radius: r), i * math.pi / 4, math.pi / 7, false, dash);
+    }
+  } else {
+    c.translate(0, 5);
+    c.scale(scale);
+    drawGlow(c, 0, r + 1, r * 2.6, .75);
+    final cap = Paint()..color = const Color(0xFF8E3A26);
+    drawLampDisc(c, 0, r + 1, r, art, 1);
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(0, 1), width: r * .9, height: 3.4), const Radius.circular(1.5)), cap);
+    c.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, r * 2 + 1), width: r * .8, height: 3), const Radius.circular(1.5)), cap);
+    c.drawLine(Offset(0, r * 2 + 2), Offset(0, r * 2 + 8), Paint()
+      ..strokeWidth = 1.6
+      ..color = const Color(0xFFC8483A));
+  }
+  c.restore();
+}
+
+/// 달토끼배 장식: 돛에 그린 둥근 달과 토끼. 배와 함께 기울도록 회전 중심 기준으로 놓습니다.
+void drawSailRabbit(Canvas c, double px, double py, double tilt, double alpha,
+    {double sailX = 5, double sailY = -17, double r = 6.4}) {
+  if (alpha <= 0) return;
+  c.save();
+  c.translate(px, py);
+  c.rotate(tilt);
+  drawLampDisc(c, sailX, sailY, r, 2, alpha);
+  c.restore();
+}
+
 /// 연꽃 못 어귀의 처마 끝과 풍경. (hx, hy)는 처마 끝(풍경을 매단 곳), [w]는 화면 폭(처마는 오른쪽 끝에서 나옵니다).
 /// [lit]이면 소리를 되찾은 풍경이라 은은하게 빛납니다.
 void drawChimeEave(Canvas c, double hx, double hy, double w, double swing, bool lit) {

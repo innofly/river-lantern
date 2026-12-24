@@ -12,8 +12,8 @@ import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle;
 
 import 'art.dart';
 import 'game.dart';
-import 'letters.dart' show decoBell, decoStar;
-import 'paint.dart' show drawBoatBell, drawDeck, drawPillar, drawSailStar, drawWhirl;
+import 'letters.dart' show decoBell, decoRabbit, decoStar;
+import 'paint.dart' show drawBoatBell, drawDeck, drawPillar, drawSailRabbit, drawSailStar, drawWhirl;
 import 'theme.dart';
 
 /// 그리는 크기(논리 px). tool/prepare_art.py는 이 크기의 약 3배로 그림을 줄여 둡니다.
@@ -117,6 +117,7 @@ class Scene {
     for (final o in g.obs) {
       if (o.kind == Kind.whirl) drawWhirl(c, o.x, o.y, g.t, line: themes[o.look].whirl);
     }
+    g.drawGates(c);
     for (final o in g.obs) {
       final th = themes[o.look];
       switch (o.kind) {
@@ -383,6 +384,7 @@ class Scene {
     // 별 편지호 장식: 돛 오른쪽 면의 별. 회전 중심은 배 그림과 같은 y + 4.
     if (g.deco.value == decoStar) drawSailStar(c, x, y + 4 + bob, tilt, a, img: _star);
     if (g.deco.value == decoBell) drawBoatBell(c, x, y + 4 + bob, tilt, a, g.bellAng);
+    if (g.deco.value == decoRabbit) drawSailRabbit(c, x, y + 4 + bob, tilt, a);
   }
 
   /// 레벨별 배 그림을 아직 읽지 못했을 때의 기본 배(테마 그림 + 공통 물살·촛불 빛).
@@ -407,6 +409,7 @@ class Scene {
     if (k < 1 && from != to) hull(from, a * (1 - k));
     if (g.deco.value == decoStar) drawSailStar(c, x, y + 4, tilt, a, img: _star);
     if (g.deco.value == decoBell) drawBoatBell(c, x, y + 4, tilt, a, g.bellAng);
+    if (g.deco.value == decoRabbit) drawSailRabbit(c, x, y + 4, tilt, a);
   }
 
   void _deck(Canvas c, RiverGame g, Deck d) {
@@ -415,9 +418,12 @@ class Scene {
       final img = art.of(g.theme, 'bridge');
       final w = g.W - 2 * g.bank + 40;
       _sprite(c, img, g.W / 2, d.y + d.h / 2, w);
+      // 아치 한가운데의 아래쪽(그림 높이의 약 60%)에 등을 겁니다.
+      g.drawBridgeLamp(c, d, Offset(g.W / 2, d.y + d.h / 2 + w * _aspect(img) * .1));
       return;
     }
     drawDeck(c, g.W, d.y, d.h, g.t);
+    g.drawBridgeLamp(c, d, Offset(g.W / 2, d.y + d.h - 2));
   }
 
   void _fireflies(Canvas c, RiverGame g) {

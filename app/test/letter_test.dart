@@ -352,4 +352,248 @@ void main() {
     }
     expect(game.bellAng.abs(), lessThan(.01));
   });
+
+  // ---------- 세 번째 편지: 마지막 빈자리 ----------
+
+  /// 두 번째 편지까지 끝내고 답장을 읽은 저장 상태.
+  const afterSecond = {
+    ...afterFirst,
+    'flutter.river-lantern-letter2': 3,
+    'flutter.river-lantern-letter2-reply': true,
+    'flutter.river-lantern-reached': 2,
+  };
+  const afterThird = {
+    ...afterSecond,
+    'flutter.river-lantern-letter3': 1,
+    'flutter.river-lantern-letter3-reply': true,
+    'flutter.river-lantern-lamps': lampMoon,
+    'flutter.river-lantern-lamp': lampMoon,
+  };
+  final bridge = patterns.firstWhere((p) => p.name == '돌다리');
+
+  void toFestival(RiverGame g, [double m = 670]) {
+    g.untilNext = 1e9;
+    g.dist = m;
+    g.update(1 / 60);
+    expect(g.section.name, '가을 축제');
+  }
+
+  /// 돌다리를 내보내고 [x]로 지나갑니다. [x]가 null이면 가운데 기둥에 부딪힙니다.
+  Deck cross(RiverGame g, int? art) {
+    g.obs = [];
+    g.decks = [];
+    g.spawnPattern(bridge);
+    g.untilNext = 1e9;
+    final d = g.decks.single;
+    final x = art == null ? g.W / 2 : (d.left == art ? g.gateLeft : g.gateRight);
+    g.boatX = x;
+    for (var i = 0; i < 600 && g.phase.value == Phase.play && !d.passed; i++) {
+      g.boatTx = x;
+      g.update(1 / 60);
+    }
+    return d;
+  }
+
+  test('두 번째 답장을 읽어야 세 번째 편지가 오고, 문양은 가을 축제 돌다리에만 뜬다', () async {
+    final before = await gameWith({...afterFirst, 'flutter.river-lantern-letter2': 3});
+    before.start();
+    toFestival(before);
+    before.spawnPattern(bridge);
+    expect(before.decks.single.left, 0);
+
+    final game = await gameWith(afterSecond);
+    expect(game.activeLetter, 2);
+    game.start();
+    expect(game.runLetter, 2);
+    toFestival(game);
+    game.spawnPattern(bridge);
+    final d = game.decks.single;
+    expect({d.left, d.right}, {lampMoon, lampRabbit});
+  });
+
+  test('축제에 들어서면 안내 글이 나오고, 조금 뒤 첫 패턴으로 돌다리가 나온다', () async {
+    final game = await gameWith(afterSecond);
+    game.start();
+    toFestival(game, 650);
+    expect(game.bannerT, greaterThan(3));
+    game.dist = 650 + bridgeMeters;
+    game.untilNext = 0;
+    game.update(1 / 60);
+    expect(game.lastPattern, '돌다리');
+    expect(game.decks.single.left, isNot(0));
+    // 문양이 뜬 다리가 떠 있는 동안에는 다음 다리를 재촉하지 않습니다.
+    game.untilNext = 0;
+    game.update(1 / 60);
+    expect(game.lastPattern, isNot('돌다리'));
+  });
+
+  test('돌다리를 무사히 지나면 고른 쪽 그림이 걸려 저장되고, 한 판에 하나만 모은다', () async {
+    for (final art in [lampMoon, lampRabbit]) {
+      final game = await gameWith(afterSecond);
+      game.start();
+      toFestival(game);
+      final d = cross(game, art);
+      expect(d.hung, art);
+      expect(game.lamp.value, art);
+      expect(game.justDone(2), isTrue);
+      expect(game.pendingReply, 2);
+      final again = reopen(game.store);
+      expect(again.isDone(2), isTrue);
+      expect(again.lamps.value, art);
+      // 같은 판의 다음 다리에는 문양이 없습니다.
+      game.decks = [];
+      game.spawnPattern(bridge);
+      expect(game.decks.single.left, 0);
+      // 답장은 배 장식을 바꾸지 않습니다.
+      game.setDeco(decoStar);
+      game.readReply();
+      expect(game.deco.value, decoStar);
+      expect(game.pendingReply, isNull);
+    }
+  });
+
+  test('기둥에 닿으면 걸리지 않고(무적 시간에 닿아도), 다음 다리에서 다시 고를 수 있다', () async {
+    final game = await gameWith(afterSecond);
+    game.start();
+    toFestival(game);
+    var d = cross(game, null);
+    expect(d.touched, isTrue);
+    expect(d.hung, 0);
+    expect(game.lives.value, maxLives - 1);
+    game.inv = 100;
+    d = cross(game, null);
+    expect(d.touched, isTrue);
+    expect(game.lamps.value, 0);
+    game.inv = 0;
+    d = cross(game, lampRabbit);
+    expect(d.hung, lampRabbit);
+    expect(game.isDone(2), isTrue);
+  });
+
+  test('다음 판에 반대쪽을 지나면 두 그림이 모두 모이고 달토끼배를 받는다. 걸 등은 바꿀 수 있다', () async {
+    final game = await gameWith(afterThird);
+    expect(game.lampLeft, isTrue);
+    expect(game.activeLetter, isNull);
+    game.setLamp(lampRabbit);
+    expect(game.lamp.value, lampMoon, reason: '없는 그림은 걸 수 없음');
+    game.setDeco(decoRabbit);
+    expect(game.deco.value, isNot(decoRabbit));
+    game.start();
+    expect(game.runLamps, isTrue);
+    toFestival(game);
+    expect(cross(game, lampMoon).hung, 0, reason: '이미 있는 그림');
+    expect(cross(game, lampRabbit).hung, lampRabbit);
+    expect(game.lamps.value, RiverGame.allLamps);
+    expect(game.deco.value, decoRabbit);
+    expect(game.decoChoices, [decoStar, decoBell, decoRabbit]);
+    expect(game.lampLeft, isFalse);
+    game.setLamp(lampMoon);
+    expect(reopen(game.store).lamp.value, lampMoon);
+    expect(reopen(game.store).deco.value, decoRabbit);
+  });
+
+  testWidgets('그림으로 문양, 빈 고리, 걸린 등, 달토끼배를 오류 없이 그린다', (tester) async {
+    final art = (await tester.runAsync(Art.load))!;
+    for (final saved in [afterSecond, afterThird]) {
+      SharedPreferences.setMockInitialValues(saved);
+      final game = reopen(await Store.open(), art: art)..start();
+      toFestival(game);
+      game.spawnPattern(bridge);
+      final d = game.decks.single;
+      final x = d.left == lampRabbit ? game.gateLeft : game.gateRight;
+      game.boatX = x;
+      for (var i = 0; i < 260; i++) {
+        game.boatTx = x;
+        game.untilNext = 1e9;
+        game.update(1 / 60);
+        final rec = ui.PictureRecorder();
+        game.render(ui.Canvas(rec));
+        rec.endRecording().dispose();
+      }
+      expect(game.lamps.value & lampRabbit, lampRabbit);
+    }
+  });
+
+  // ---------- 편지 연습 ----------
+
+  test('연습은 그 구간에 한 번 닿아야 열리고, 첫 편지에는 없다', () async {
+    expect((await gameWith()).practiceLetter, isNull);
+    final game = await gameWith(afterFirst);
+    expect(game.practiceLetter, isNull);
+    expect(game.lockedPractice, 1);
+    game.startPractice();
+    expect(game.phase.value, Phase.menu);
+
+    game.start();
+    game.untilNext = 1e9;
+    toPond(game, 299.99);
+    expect(game.store.reached, 1);
+    expect(game.practiceLetter, 1);
+    expect(reopen(game.store).practiceLetter, 1);
+    // 이 기능이 생기기 전에 방울을 모은 저장 상태에서도 열립니다.
+    expect((await gameWith({...afterFirst, 'flutter.river-lantern-letter2': 1})).practiceLetter, 1);
+    // 세 번째 편지의 연습은 가을 축제에 닿아야 열립니다.
+    expect((await gameWith({...afterSecond, 'flutter.river-lantern-reached': 1})).practiceLetter, isNull);
+    expect((await gameWith(afterSecond)).practiceLetter, 2);
+    expect((await gameWith(afterThird)).practiceLetter, 2, reason: '반대쪽 그림도 연습에서 모을 수 있음');
+  });
+
+  test('연습은 구간 시작부터 150m만 가고, 최고 기록과 경험치를 바꾸지 않는다', () async {
+    final game = await gameWith({...afterFirst, 'flutter.river-lantern-reached': 1, 'flutter.river-lantern-best': 50});
+    game.startPractice();
+    expect(game.practice, 1);
+    expect(game.section.name, '연꽃 못');
+    expect(game.dist, sectionStarts[1]);
+    game.update(1 / 60);
+    expect(game.score.value, lessThan(5), reason: '연습 점수는 0부터');
+    game.untilNext = 1e9;
+    for (var i = 0; i < 60 * 90 && game.phase.value == Phase.play; i++) {
+      game.update(1 / 60);
+    }
+    expect(game.phase.value, Phase.over);
+    expect(game.dist - sectionStarts[1], closeTo(practiceMeters, 1));
+    expect(game.practiceDone, isFalse);
+    expect(game.score.value, greaterThan(50));
+    expect(game.best.value, 50);
+    expect(game.store.best('normal'), 50);
+    expect(game.store.xp, 0);
+    expect(game.reward, isNull);
+    game.toMenu();
+    expect(game.practice, isNull);
+  });
+
+  test('연습에서 모은 방울은 남고, 편지를 다 채우면 조금 뒤 끝나 답장을 기다린다', () async {
+    final game = await gameWith({...afterFirst, 'flutter.river-lantern-letter2': 2});
+    game.startPractice();
+    game.untilNext = 1e9;
+    game.update(1 / 60);
+    game.lans = [Lantern(game.boatX, game.boatY - 2, 0)..bell = 2];
+    game.update(1 / 60);
+    expect(game.isDone(1), isTrue);
+    expect(game.phase.value, Phase.play);
+    for (var i = 0; i < 60 * 3; i++) {
+      game.update(1 / 60);
+    }
+    expect(game.phase.value, Phase.over);
+    expect(game.practiceDone, isTrue);
+    expect(game.practiceLetter, isNull, reason: '답장을 먼저 읽습니다');
+    expect(reopen(game.store).pendingReply, 1);
+  });
+
+  test('연습만으로 가을 축제 돌다리의 등을 걸 수 있다', () async {
+    final game = await gameWith(afterSecond);
+    game.startPractice();
+    expect(game.dist, sectionStarts[2]);
+    // 연습에서도 정해진 거리 뒤에 문양이 뜬 돌다리가 나옵니다.
+    Deck? d;
+    game.inv = 1e9;
+    for (var i = 0; i < 60 * 60 && game.phase.value == Phase.play && game.lamps.value == 0; i++) {
+      d = game.decks.where((d) => d.left != 0 && !d.passed).firstOrNull ?? d;
+      if (d != null) game.boatTx = game.gateLeft;
+      game.update(1 / 60);
+    }
+    expect(d, isNotNull);
+    expect(game.lamps.value, isNot(0));
+    expect(game.practiceDone, isTrue);
+  });
 }

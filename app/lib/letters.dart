@@ -39,7 +39,7 @@ class LetterSpec {
   final String reward;
   final String rewardNote;
 
-  /// 답장과 함께 받는 장식의 저장 값(decoStar 등).
+  /// 답장과 함께 받는 장식의 저장 값(decoStar 등). 배에 다는 장식이 없는 편지는 빈 문자열입니다.
   final String deco;
 
   /// 진행도 단위(화면 표시용). 예: '별', '소리'.
@@ -107,8 +107,34 @@ const secondLetter = LetterSpec(
   go: '뱃머리에 방울을 달고 출발',
 );
 
+/// 세 번째 편지. 두 번째 편지의 답장을 읽으면 옵니다.
+/// 가을 축제의 돌다리에서 달 또는 토끼 문양이 뜬 통로를 기둥에 닿지 않고 지나면, 고른 등이 다리에 걸립니다.
+/// 답장을 펼친 뒤에는 세 편을 잇는 엽서가 나옵니다.
+const thirdLetter = LetterSpec(
+  title: '마지막 빈자리',
+  from: '가을 축제 등지기',
+  to: '뱃사공님께',
+  body: '오늘은 강에서 보는 사람도\n'
+      '한 명쯤 있겠지요?\n'
+      '다리 밑에 등 하나를 비워 뒀어요.\n'
+      '달과 토끼 중에 골라 주세요.',
+  goal: 1,
+  howTo: '가을 축제(650m) 돌다리에서 달이나 토끼 쪽으로, 기둥에 닿지 않고 지나가 주세요.',
+  reply: '골라 주신 등을 다리에 걸었어요.\n'
+      '강 위에서 올려다본 축제는\n'
+      '어떤 모양이었나요?',
+  reward: '강가의 엽서',
+  rewardNote: '별 켜진 집, 풍경, 축제 다리를 한 장에 담았어요.',
+  deco: '',
+  unit: '등',
+  need: '돌다리를 기둥에 닿지 않고 지나면 빈자리에 등이 걸려요.',
+  doneText: '빈자리에 등이 걸렸어요',
+  doneNote: '축제 다리에 등이 걸려 있어요',
+  go: '엽서 펼쳐 보기',
+);
+
 /// 편지 순서. 저장 키(river-lantern-letter1, letter2 …)도 이 순서를 따릅니다.
-const letters = [firstLetter, secondLetter];
+const letters = [firstLetter, secondLetter, thirdLetter];
 
 /// 별 창문 집이 서 있는 거리(m). 매 판 같은 자리에 있어서, 다음 판에 다시 찾아볼 수 있습니다.
 /// 보통 난이도에서 출발 후 약 10초 뒤에 지나갑니다.
@@ -130,6 +156,25 @@ const houseDrawW = 78.0;
 /// 장식 이름. 저장 값으로도 씁니다.
 const decoStar = 'star';
 const decoBell = 'bell';
+
+/// 달과 토끼 그림을 모두 모으면 받는 장식(편지 답장이 아니라 그림 수집 보상).
+const decoRabbit = 'rabbit';
+
+/// 메뉴에 보이는 장식 이름.
+const decoNames = {decoStar: '별 편지호', decoBell: '풍경 달린 배', decoRabbit: '달토끼배'};
+
+/// 다리에 거는 그림. 값은 저장할 때 쓰는 비트입니다.
+const lampMoon = 1, lampRabbit = 2;
+const lampNames = {lampMoon: '달', lampRabbit: '토끼'};
+
+/// 가을 축제에 들어서고 이만큼(m) 지나면 첫 돌다리가 나옵니다. 들어설 때의 안내 글을 읽을 시간입니다.
+const bridgeMeters = 14.0;
+
+/// 문양이 뜬 돌다리가 다시 나오기까지의 최소 거리(m).
+const bridgeGapMeters = 30.0;
+
+/// 편지 연습의 길이(m). 편지의 구간이 시작하는 곳부터 이만큼 가면 끝납니다.
+const practiceMeters = 150.0;
 
 /// 풍경이 걸린 처마의 자리: 연꽃 못 구간이 시작하고 이만큼(m) 지난 곳, 오른쪽 강둑.
 /// 구간이 다시 돌아올 때마다 그 어귀에 있습니다.

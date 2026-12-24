@@ -4,7 +4,7 @@ import 'dart:ui';
 import 'package:flame/game.dart';
 import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle, Shadow;
+import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle, Shadow, TextAlign;
 import 'package:flutter/services.dart';
 
 import 'art.dart';
@@ -107,6 +107,21 @@ class Deck {
   Deck(this.y, this.h);
   double y;
   final double h;
+
+  /// 세 번째 편지: 왼쪽 통로에 뜬 문양(lampMoon 또는 lampRabbit). 0이면 문양 없는 다리입니다. 오른쪽은 나머지 하나.
+  int left = 0;
+
+  /// 이 다리의 기둥에 배가 닿았는지. 닿으면 등이 걸리지 않습니다.
+  bool touched = false;
+
+  /// 다리를 지났는지(판정 끝).
+  bool passed = false;
+
+  /// 이 다리를 지나며 방금 건 그림과 그 뒤 지난 시간(초).
+  int hung = 0;
+  double hungT = 0;
+
+  int get right => left == 0 ? 0 : lampMoon + lampRabbit - left;
 }
 
 class Lantern {
@@ -212,9 +227,14 @@ class RiverGame extends FlameGame {
     level.value = levelForXp(xp);
     stars.value = math.min(store.letterStars, firstLetter.goal);
     bells.value = math.min(store.letterProgress(1), secondLetter.goal);
+    bridge.value = math.min(store.letterProgress(2), thirdLetter.goal);
+    lamps.value = store.lampArts;
+    lamp.value = store.lamp;
     deco.value = store.deco;
     starsAtStart = stars.value;
     bellsAtStart = bells.value;
+    bridgeAtStart = bridge.value;
+    lampsAtStart = lamps.value;
     runLetter = activeLetter;
   }
 
@@ -281,11 +301,27 @@ class RiverGame extends FlameGame {
   final bells = ValueNotifier(0);
   int bellsAtStart = 0;
 
+  /// 세 번째 편지를 채웠는지(다리에 등을 걸면 1).
+  final bridge = ValueNotifier(0);
+  int bridgeAtStart = 0;
+
+  /// 모은 다리 그림(비트 합)과 지금 다리에 걸어 둔 그림(0이면 아직 빈자리).
+  final lamps = ValueNotifier(0);
+  int lampsAtStart = 0;
+  final lamp = ValueNotifier(0);
+  static const allLamps = lampMoon | lampRabbit;
+
+  /// 세 번째 편지는 끝냈지만 반대쪽 그림이 아직 남았는지.
+  bool get lampLeft => isDone(2) && replySeen(2) && lamps.value != allLamps;
+
+  /// 이번 판이 남은 그림을 모으는 판인지(시작할 때 기준).
+  bool runLamps = false;
+
   /// 이번 판을 시작할 때 채우던 편지(letters 안 순서). 없으면 null. 화면 위 진행 표시와 결과 화면에 씁니다.
   int? runLetter;
 
-  ValueNotifier<int> progressOf(int i) => i == 0 ? stars : bells;
-  int _atStart(int i) => i == 0 ? starsAtStart : bellsAtStart;
+  ValueNotifier<int> progressOf(int i) => [stars, bells, bridge][i];
+  int _atStart(int i) => [starsAtStart, bellsAtStart, bridgeAtStart][i];
   bool isDone(int i) => progressOf(i).value >= letters[i].goal;
   bool replySeen(int i) => store.letterReplySeen(i);
 
@@ -325,22 +361,183 @@ class RiverGame extends FlameGame {
     final i = pendingReply;
     if (i == null) return;
     store.setLetterReplySeen(i, true);
-    setDeco(letters[i].deco);
+    if (letters[i].deco.isNotEmpty) setDeco(letters[i].deco);
   }
 
-  /// 받은 장식(답장을 읽은 편지의 장식) 목록.
+  /// 받은 장식 목록(답장을 읽은 편지의 장식, 그림을 다 모으면 달토끼배).
   List<String> get decoChoices => [
         for (var i = 0; i < letters.length; i++)
-          if (replySeen(i)) letters[i].deco,
+          if (letters[i].deco.isNotEmpty && replySeen(i)) letters[i].deco,
+        if (lamps.value == allLamps) decoRabbit,
       ];
 
+  /// 장식을 바꿉니다. 빈 문자열이면 뗍니다. 아직 받지 않은 장식은 달 수 없습니다.
   void setDeco(String v) {
-    final i = letters.indexWhere((l) => l.deco == v);
-    if (i >= 0 && !replySeen(i)) return;
+    if (v.isNotEmpty && !decoChoices.contains(v)) return;
     deco.value = v;
     store.deco = v;
   }
 
+  /// 다리에 걸 그림을 바꿉니다. 모은 그림만 걸 수 있습니다.
+  void setLamp(int v) {
+    if (v == 0 || lamps.value & v == 0) return;
+    lamp.value = v;
+    store.lamp = v;
+  }
+
+  // ---------- 편지 연습 ----------
+
+  /// 연습 중인 편지(letters 안 순서). 보통 판이면 null.
+  /// 연습은 편지의 구간에서 바로 시작해 [practiceMeters]만 가고, 편지 진행만 남깁니다(최고 기록·경험치 제외).
+  int? practice;
+
+  /// 연습에서 편지를 채운 뒤 결과 화면까지 남은 시간(초). 음수면 아직.
+  double _practiceEnd = -1;
+
+  /// 연습할 편지가 속한 구간에 닿아 본 적이 있는지. 이 기능이 생기기 전에 방울을 모은 사람도 인정합니다.
+  bool hasReached(int section) => math.max(store.reached, bells.value > 0 ? 1 : 0) >= section;
+
+  /// 지금 연습할 수 있거나, 구간에 닿으면 연습할 수 있는 편지. 첫 편지는 출발하자마자 채울 수 있어 연습이 없습니다.
+  int? get _practiceTarget {
+    if (pendingReply != null) return null;
+    final i = activeLetter ?? (lampLeft ? 2 : null);
+    return i == null || i == 0 ? null : i;
+  }
+
+  /// 지금 연습할 수 있는 편지. 없으면 null.
+  int? get practiceLetter {
+    final i = _practiceTarget;
+    return i != null && hasReached(i) ? i : null;
+  }
+
+  /// 연습이 아직 잠긴 편지(그 구간에 닿은 적 없음). 없으면 null.
+  int? get lockedPractice {
+    final i = _practiceTarget;
+    return i != null && !hasReached(i) ? i : null;
+  }
+
+  void startPractice() {
+    final i = practiceLetter;
+    if (i != null) start(practiceOf: i);
+  }
+
+  void _markReached() {
+    if (practice != null) return;
+    final s = math.min(secIdx, sections.length - 1);
+    if (s > store.reached) store.reached = s;
+  }
+
+  /// 연습에서 이번 판의 할 일(편지 또는 남은 그림)을 해냈는지.
+  bool get practiceDone => practice != null && (justDone(practice!) || lamps.value != lampsAtStart);
+
+  void _stepPractice(double dt) {
+    final i = practice;
+    if (i == null) return;
+    if (_practiceEnd < 0 && practiceDone) {
+      // 등이 걸리거나 풍경이 울리는 모습을 보고 끝나도록 잠깐 더 흘러갑니다. 새 장애물은 나오지 않습니다.
+      _practiceEnd = 1.8;
+      untilNext = 1e9;
+    }
+    if (_practiceEnd >= 0) {
+      inv = math.max(inv, .1);
+      _practiceEnd = math.max(0, _practiceEnd - dt);
+    }
+    if (_practiceEnd == 0 || dist - sectionStartMeters(i) >= practiceMeters) _gameOver();
+  }
+
+  // ---------- 세 번째 편지: 돌다리의 달과 토끼 ----------
+
+  double _lastBridgeAt = -1e9;
+
+  /// 한 판에 그림 하나만 걸 수 있습니다. 아직 걸지 않았고 모을 그림이 남았는지.
+  bool get _seekLamp =>
+      (activeLetter == 2 || lampLeft) && lamps.value == lampsAtStart && section.theme == ThemeId.festival;
+
+  /// 지금 돌다리를 내보낼 때인지. 축제에 들어서면 먼저 안내 글이 나오고, 조금 뒤 첫 다리가 나옵니다.
+  bool get _wantBridge =>
+      _seekLamp &&
+      dist - sectionStartMeters(secIdx) >= bridgeMeters &&
+      dist - _lastBridgeAt >= bridgeGapMeters &&
+      !decks.any((d) => d.left != 0 && !d.passed);
+
+  /// 다리 통로의 가운데(왼쪽, 오른쪽). 패턴 '돌다리'의 등불 자리와 같습니다.
+  double get gateLeft => laneX(.29);
+  double get gateRight => laneX(.71);
+
+  /// 통로에 뜬 문양의 세로 위치. 다리보다 아래(배가 먼저 만나는 쪽)입니다.
+  double gateY(Deck d) => d.y + d.h + 34;
+
+  void _stepBridge(double dt) {
+    for (final d in decks) {
+      if (d.hung != 0) d.hungT += dt;
+      if (d.left == 0 || d.passed) continue;
+      // 배가 다리를 완전히 벗어나면 판정합니다. 가운데 기둥의 어느 쪽으로 지났는지가 고른 그림입니다.
+      if (d.y <= boatY + boatRadius) continue;
+      d.passed = true;
+      if (!_seekLamp || phase.value != Phase.play) continue;
+      final art = boatX < W / 2 ? d.left : d.right;
+      if (d.touched) {
+        _popup(W / 2, boatY - 90, '기둥에 닿았어요. 다음 다리에서 다시!', const Color(0xFFBFE6FF), size: 18);
+      } else if (lamps.value & art != 0) {
+        _popup(W / 2, boatY - 90, '${lampNames[art]} 등은 이미 있어요', const Color(0xFFBFE6FF), size: 18);
+      } else {
+        _hangLamp(d, art);
+      }
+    }
+  }
+
+  /// 고른 등을 다리의 빈자리에 겁니다. 바로 저장합니다.
+  void _hangLamp(Deck d, int art) {
+    d.hung = art;
+    lamps.value |= art;
+    store.lampArts = lamps.value;
+    setLamp(art);
+    if (!isDone(2)) {
+      bridge.value = thirdLetter.goal;
+      store.setLetterProgress(2, bridge.value);
+      _popup(W / 2, boatY - 90, '다리에 ${lampNames[art]} 등이 걸렸어요', const Color(0xFFFFE6A0), size: 22);
+    } else {
+      setDeco(decoRabbit);
+      _popup(W / 2, boatY - 90, '달토끼배가 되었어요', const Color(0xFFFFE6A0), size: 22);
+    }
+    sfx.play('lamp.wav');
+    HapticFeedback.lightImpact();
+    for (var i = 0; i < 18; i++) {
+      final a = rnd(0, math.pi * 2), s = rnd(40, 150);
+      sparks.add(Spark(W / 2, d.y + d.h, math.cos(a) * s, math.sin(a) * s - 40, 1, const Color(0xFFFFD27A)));
+    }
+  }
+
+  /// 두 통로의 물 위에 뜬 달과 토끼 문양. 배보다 먼저(아래에) 그립니다. 화면 위에서 갑자기 나타나지 않게 서서히 밝아집니다.
+  void drawGates(Canvas c) {
+    for (final d in decks) {
+      if (d.left == 0) continue;
+      // 지나간 뒤에는 서서히 사라집니다.
+      final y = gateY(d);
+      final fade = d.passed || !_seekLamp
+          ? 0.0
+          : math.min(1 - (y - boatY - 10) / 60, (y - 10) / 50).clamp(0, 1).toDouble();
+      if (fade <= 0) continue;
+      for (final (x, art) in [(gateLeft, d.left), (gateRight, d.right)]) {
+        // 이미 모은 그림은 흐리게 보입니다.
+        final a = fade * (lamps.value & art != 0 ? .35 : 1);
+        drawLampMark(c, x, y + math.sin(t * 2 + art) * 1.5, 19, art, a, pulse: (t * .8 + art * .5) % 1);
+      }
+    }
+  }
+
+  /// 다리 아래 가운데에 거는 등. 세 번째 편지가 온 뒤부터 빈 고리가 보이고, 등을 고르면 그 등이 걸립니다.
+  /// [hook]은 고리의 화면 위치입니다.
+  void drawBridgeLamp(Canvas c, Deck d, Offset hook) {
+    if (!isOpen(2)) return;
+    // 이번에 그림을 고르는 다리는, 지나가며 등이 걸리는 순간까지 비어 있습니다.
+    final art = d.hung != 0 ? d.hung : (d.left != 0 && !d.passed && !isDone(2) ? 0 : lamp.value);
+    final pop = d.hung != 0 ? Curves.easeOutBack.transform((d.hungT / .4).clamp(0, 1).toDouble()) : 1.0;
+    final swing = math.sin(t * 1.5) * .06 + (d.hung != 0 ? .3 * math.exp(-d.hungT * 2) * math.sin(d.hungT * 9) : 0);
+    drawHangingLamp(c, hook.dx, hook.dy, art, swing.toDouble(), scale: pop);
+  }
+
+  /// 이번 판을 시작할 때 채우던 편지(
   /// 연꽃 못 어귀 풍경이 울리기 시작한 뒤 지난 시간(초). 음수면 조용함.
   double chimeRing = -1;
   int _chimeRungIdx = -1;
@@ -417,6 +614,7 @@ class RiverGame extends FlameGame {
   RiverTheme get fromTheme => themes[_fromSection.theme.index];
   double secK = 1, bannerT = 0;
   TextPainter? _banner;
+  double _bannerDur = 2.6;
 
   List<Obstacle> obs = [];
   List<Deck> decks = [];
@@ -573,7 +771,11 @@ class RiverGame extends FlameGame {
     best.value = store.best(id);
   }
 
-  void start() {
+  /// 출발합니다. [practiceOf]를 주면 그 편지의 구간에서 시작하는 연습입니다([startPractice]).
+  void start({int? practiceOf}) {
+    practice = practiceOf;
+    _practiceEnd = -1;
+    _lastBridgeAt = -1e9;
     obs = [];
     decks = [];
     lans = [];
@@ -592,7 +794,10 @@ class RiverGame extends FlameGame {
     reward = null;
     starsAtStart = stars.value;
     bellsAtStart = bells.value;
+    bridgeAtStart = bridge.value;
+    lampsAtStart = lamps.value;
     runLetter = activeLetter;
+    runLamps = lampLeft;
     chimeRing = -1;
     _chimeRungIdx = -1;
     _lastBellAt = -1e9;
@@ -606,8 +811,9 @@ class RiverGame extends FlameGame {
     lives.value = maxLives;
     boatX = boatTx = W / 2;
     tilt = 0;
-    dist = debugStartMeters.toDouble();
+    dist = practiceOf == null ? debugStartMeters.toDouble() : sectionStartMeters(practiceOf);
     _enterSection(sectionIndexAt(dist), announce: false);
+    if (practiceOf != null) _showBanner();
     _acc = 0;
     phase.value = Phase.play;
     sfx.resumeAmbient();
@@ -634,6 +840,7 @@ class RiverGame extends FlameGame {
       chain = 0;
       chainT = inv = flash = shake = 0;
     }
+    practice = null;
     phase.value = Phase.menu;
     sfx.resumeAmbient();
   }
@@ -651,6 +858,7 @@ class RiverGame extends FlameGame {
     _fromSection = announce ? section : sections[idx % sections.length];
     secIdx = idx;
     look.value = section.theme.index;
+    _markReached();
     secK = announce ? 0 : 1;
     _waterK = -1;
     if (!announce) {
@@ -663,7 +871,21 @@ class RiverGame extends FlameGame {
       }
       return;
     }
-    bannerT = 2.6;
+    _showBanner();
+    sfx.play('section.wav');
+  }
+
+  /// 구간 이름 아래에 함께 보여 줄 편지 안내. 그 구간에서 할 일이 있을 때만 나옵니다.
+  String? get _bannerHint {
+    if (activeLetter == 1 && section.theme == ThemeId.hanji) return '방울 달린 등불을 찾아보세요';
+    if (!_seekLamp) return null;
+    final one = lampNames[allLamps - lamps.value];
+    return one == null ? '돌다리에서 달과 토끼 중 골라 지나가세요' : '돌다리에서 $one 쪽으로 지나가 보세요';
+  }
+
+  void _showBanner() {
+    final hint = _bannerHint;
+    bannerT = _bannerDur = hint == null ? 2.6 : 3.4;
     _banner = TextPainter(
       text: TextSpan(
         text: section.name,
@@ -673,10 +895,14 @@ class RiverGame extends FlameGame {
           color: Color(0xFFFFE2A8),
           shadows: [Shadow(color: Color(0xCC000000), blurRadius: 8)],
         ),
+        children: [
+          if (hint != null)
+            TextSpan(text: '\n$hint', style: const TextStyle(fontSize: 16, height: 1.5, color: Color(0xFFF4EAD8))),
+        ],
       ),
+      textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
-    )..layout();
-    sfx.play('section.wav');
+    )..layout(maxWidth: math.max(120, W - 60));
   }
 
   // ---------- 패턴 생성 ----------
@@ -688,6 +914,7 @@ class RiverGame extends FlameGame {
   Pattern _pickPattern() {
     // 첫 편지를 채우는 중이면 판의 첫 패턴은 등불 다섯 개가 한 줄로 내려오는 '등불 사선'입니다.
     if (lastPattern == null && !letterDone && tier == 0) return patterns.firstWhere((p) => p.name == '등불 사선');
+    if (_wantBridge) return patterns.firstWhere((p) => p.name == '돌다리');
     final pool = patterns.where((p) => p.tier <= tier && p.name != lastPattern).toList();
     // 새 구간의 패턴이 더 자주 나오도록 가중치를 올립니다.
     int weight(Pattern p) => p.weight * (p.tier == tier && tier > 0 ? 2 : 1);
@@ -703,7 +930,7 @@ class RiverGame extends FlameGame {
   void spawnPattern(Pattern p, {bool? mirror, double? randomX}) {
     final flip = mirror ?? _rng.nextBool();
     final rx = _roll(.15, .85);
-    final o0 = obs.length, l0 = lans.length;
+    final o0 = obs.length, l0 = lans.length, d0 = decks.length;
     randomX ??= rx;
     final rw = W - 2 * bank;
     for (final it in p.items) {
@@ -743,6 +970,11 @@ class RiverGame extends FlameGame {
       }
       first.bell = bells.value;
       _lastBellAt = dist;
+    }
+    if (d0 < decks.length && _seekLamp) {
+      // 두 통로에 달과 토끼 문양을 띄웁니다. 어느 쪽이 달인지는 다리마다 다릅니다.
+      decks[d0].left = _rng.nextBool() ? lampMoon : lampRabbit;
+      _lastBridgeAt = dist;
     }
     lastPattern = p.name;
     final gap = math.max(105, 230 - t * 1.1) * diff.sp;
@@ -918,6 +1150,8 @@ class RiverGame extends FlameGame {
     flash = math.max(0, flash - dt * 2.5);
 
     if (phase.value == Phase.play) _collide();
+    _stepBridge(dt);
+    if (phase.value == Phase.play) _stepPractice(dt);
   }
 
   /// 소용돌이가 배와 근처 등불을 가운데로 끌어당깁니다.
@@ -941,6 +1175,7 @@ class RiverGame extends FlameGame {
     for (final o in obs) {
       if (o.gone) continue;
       final g = gapTo(o, bx, by);
+      if (g < 0 && o.kind == Kind.pillar) _touchBridge(o);
       if (g < 0 && inv <= 0) {
         o.gone = true;
         _hitBoat(switch (o.kind) {
@@ -974,7 +1209,16 @@ class RiverGame extends FlameGame {
       }
       lans.removeWhere((l) => l.done);
     }
-    score.value = dist.floor() + bonus;
+    // 연습은 구간 시작에서 출발하므로, 거기서부터 간 거리만 셉니다.
+    final from = practice;
+    score.value = (from == null ? dist : dist - sectionStartMeters(from)).floor() + bonus;
+  }
+
+  /// 기둥에 닿으면 그 기둥의 다리에는 등이 걸리지 않습니다(무적 시간에 스쳐도 마찬가지).
+  void _touchBridge(Obstacle pillar) {
+    for (final d in decks) {
+      if ((d.y + 14 - pillar.y).abs() < 2) d.touched = true;
+    }
   }
 
   /// 창문 중심에서 별이 내려앉는 중심까지(그림 기준).
@@ -1200,6 +1444,13 @@ class RiverGame extends FlameGame {
 
   void _gameOver() {
     _clearRiver();
+    if (practice != null) {
+      // 연습은 편지 진행만 남깁니다. 진행도는 모을 때 이미 저장했습니다.
+      newBest = false;
+      reward = null;
+      phase.value = Phase.over;
+      return;
+    }
     final s = score.value;
     newBest = s > best.value && s > 0;
     if (newBest) {
@@ -1359,6 +1610,7 @@ class RiverGame extends FlameGame {
     for (final o in obs) {
       if (o.kind == Kind.whirl) drawWhirl(c, o.x, o.y, t);
     }
+    drawGates(c);
     for (final o in obs) {
       switch (o.kind) {
         case Kind.rock:
@@ -1379,8 +1631,10 @@ class RiverGame extends FlameGame {
     drawBoat(c, bx, by, bt, ba, t);
     if (deco.value == decoStar) drawSailStar(c, bx, by, bt, ba, sailX: 5, sailY: -8, r: 4.5);
     if (deco.value == decoBell) drawBoatBell(c, bx, by, bt, ba, bellAng);
+    if (deco.value == decoRabbit) drawSailRabbit(c, bx, by, bt, ba, sailX: 5, sailY: -8, r: 5);
     for (final d in decks) {
       drawDeck(c, W, d.y, d.h, t);
+      drawBridgeLamp(c, d, Offset(W / 2, d.y + d.h - 2));
     }
     drawBanks(c, W, H, bank, flow, t, decorL, decorR, _mix(_fromSection.bank, section.bank),
         _mix(_fromSection.shore, section.shore));
@@ -1396,7 +1650,7 @@ class RiverGame extends FlameGame {
   void _drawBanner(Canvas c) {
     final tp = _banner;
     if (tp == null || bannerT <= 0) return;
-    final shown = 2.6 - bannerT;
+    final shown = _bannerDur - bannerT;
     final a = (shown < .4 ? shown / .4 : (bannerT < .6 ? bannerT / .6 : 1.0)).clamp(0, 1).toDouble();
     final y = H * .2 - (1 - a) * 10;
     final box = Rect.fromCenter(center: Offset(W / 2, y), width: tp.width + 44, height: tp.height + 20);

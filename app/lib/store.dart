@@ -27,13 +27,24 @@ class Store {
   static const _xpKey = 'river-lantern-xp';
 
   /// 편지 진행도. [i]는 letters.dart의 letters 안 순서(0 = 첫 편지)이고, 키는 river-lantern-letter{i+1}입니다.
-  /// 첫 편지는 모은 등불 수, 두 번째 편지는 찾은 풍경 소리 수입니다. 다 모으면 목표 수에서 멈춥니다.
+  /// 첫 편지는 모은 등불 수, 두 번째 편지는 찾은 풍경 소리 수,
+  /// 세 번째 편지는 다리에 등을 걸었는지(0, 1)입니다. 다 모으면 목표 수에서 멈춥니다.
   int letterProgress(int i) => _p.getInt('river-lantern-letter${i + 1}') ?? 0;
   void setLetterProgress(int i, int v) => _p.setInt('river-lantern-letter${i + 1}', v);
 
   /// 편지 [i]의 답장을 읽었는지. 답장은 한 번만 옵니다.
   bool letterReplySeen(int i) => _p.getBool('river-lantern-letter${i + 1}-reply') ?? false;
   void setLetterReplySeen(int i, bool v) => _p.setBool('river-lantern-letter${i + 1}-reply', v);
+
+  /// 기본 항해에서 닿아 본 가장 먼 구간(0 달빛 갈대밭, 1 연꽃 못, 2 가을 축제). '편지 연습'을 여는 기준입니다.
+  int get reached => _p.getInt('river-lantern-reached') ?? 0;
+  set reached(int v) => _p.setInt('river-lantern-reached', v);
+
+  /// 세 번째 편지: 모은 다리 그림(비트 합. 1 달, 2 토끼)과 지금 다리에 건 그림(0 없음, 1 달, 2 토끼).
+  int get lampArts => _p.getInt('river-lantern-lamps') ?? 0;
+  set lampArts(int v) => _p.setInt('river-lantern-lamps', v);
+  int get lamp => _p.getInt('river-lantern-lamp') ?? 0;
+  set lamp(int v) => _p.setInt('river-lantern-lamp', v);
 
   /// 첫 편지의 진행도와 답장(이전 이름. 키는 같습니다).
   int get letterStars => letterProgress(0);

@@ -187,4 +187,12 @@ s = buf(2.5)
 for i, f in enumerate(BELLS):
     bell(s, f, i * 0.28, 0.1)
 save('chime.wav', s)
+
+# 다리에 등을 거는 소리: 낮은 북 한 번과 따뜻하게 쌓이는 화음(도·솔·도·미)
+s = buf(2.2)
+tone(s, 98, .35, 'sine', .22, 0)
+for i, f in enumerate([262, 392, 523, 659]):
+    tone(s, f, 1.5, 'triangle', .09, .08 + i * .09)
+    tone(s, f * 2, .8, 'sine', .03, .08 + i * .09)
+save('lamp.wav', s)
 print('done')
