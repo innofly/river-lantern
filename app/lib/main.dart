@@ -15,6 +15,7 @@ import 'progress.dart';
 import 'sound.dart';
 import 'store.dart';
 import 'theme.dart';
+import 'tutorial.dart';
 
 const deep = Color(0xFF06121B);
 const ink = Color(0xFFF4EAD8);
@@ -40,12 +41,15 @@ Future<Widget> prepareApp() async {
   final (store, art) = await (Store.open(), Art.load().then<Art?>((a) => a, onError: (_) => null)).wait;
   // 지금 레벨의 배 그림도 먼저 읽어 둡니다. 실패해도 기본 배로 플레이할 수 있습니다.
   await art?.boats(tierForLevel(levelForXp(effectiveXp(store.xp)))).catchError((_) {});
-  return RiverApp(store: store, art: art);
+  return RiverApp(store: store, art: art, firstLesson: store.needsTutorial);
 }
 
 class RiverApp extends StatelessWidget {
-  const RiverApp({super.key, required this.store, this.art});
+  const RiverApp({super.key, required this.store, this.art, this.firstLesson = false});
   final Store store;
+
+  /// 처음 켠 사람이면 메뉴 대신 튜토리얼부터 시작합니다.
+  final bool firstLesson;
 
   /// 미리 읽어 둔 그림. 없으면 코드로 그립니다.
   final Art? art;
@@ -62,14 +66,15 @@ class RiverApp extends StatelessWidget {
       ),
       // 시스템 글자 크기를 크게 해도 점수판이 넘치지 않도록 1.3배까지만 키웁니다.
       builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child!),
-      home: GameScreen(store: store, art: art),
+      home: GameScreen(store: store, art: art, firstLesson: firstLesson),
     );
   }
 }
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.store, this.art});
+  const GameScreen({super.key, required this.store, this.art, this.firstLesson = false});
   final Store store;
+  final bool firstLesson;
   final Art? art;
 
   @override
@@ -78,7 +83,7 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   late final Sfx sfx = Sfx(muted: widget.store.muted);
-  late final RiverGame game = RiverGame(widget.store, sfx, art: widget.art);
+  late final RiverGame game = RiverGame(widget.store, sfx, art: widget.art, firstLesson: widget.firstLesson);
   Art? get art => widget.art;
   late final AppLifecycleListener _life;
   final _mute = ValueNotifier(false);
@@ -103,6 +108,7 @@ class _GameScreenState extends State<GameScreen> {
   void initState() {
     super.initState();
     _mute.value = sfx.muted;
+    if (widget.firstLesson) sfx.init();
     // 앱이 백그라운드로 가거나 전화가 오면 자동으로 멈춥니다.
     _life = AppLifecycleListener(onInactive: game.pause, onHide: game.pause);
   }
@@ -145,6 +151,18 @@ class _GameScreenState extends State<GameScreen> {
     sfx.init();
     _paper.value = null;
     game.startPractice();
+  }
+
+  void _startLesson() {
+    sfx.init();
+    _paper.value = null;
+    game.startLesson();
+  }
+
+  /// 튜토리얼을 마친 뒤 와 있는 편지를 펼칩니다. 접으면 메뉴로 갑니다.
+  void _readAfterLesson() {
+    game.toMenu();
+    _openPaper();
   }
 
   void _toggleMute() {
@@ -230,6 +248,7 @@ class _GameScreenState extends State<GameScreen> {
                     _practiceTag(),
                   ]),
                 ),
+                Positioned.fill(child: _lessonLayer()),
                 Positioned.fill(child: _overlay()),
               ]),
             ),
@@ -422,10 +441,76 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
+  /// 튜토리얼 안내 글과 건너뛰기 버튼. 안내 글은 끌기를 막지 않습니다.
+  Widget _lessonLayer() {
+    return ValueListenableBuilder(
+      valueListenable: game.phase,
+      builder: (_, p, _) {
+        final lesson = game.lesson;
+        if (lesson == null || p != Phase.play) return const SizedBox.shrink();
+        return Stack(children: [
+          Positioned(
+            top: 6,
+            right: 12,
+            child: TextButton(
+              onPressed: game.skipLesson,
+              style: TextButton.styleFrom(
+                foregroundColor: ink,
+                backgroundColor: const Color(0xB306121B),
+                minimumSize: const Size(48, 40),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text('건너뛰기', style: TextStyle(fontSize: 15)),
+            ),
+          ),
+          Positioned(
+            top: 64,
+            left: 16,
+            right: 16,
+            child: IgnorePointer(
+              child: Center(
+                child: ValueListenableBuilder(
+                  valueListenable: lesson.view,
+                  builder: (_, v, _) => AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: _LessonNote(key: ValueKey(v.step), step: v.step, n: v.n),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]);
+      },
+    );
+  }
+
+  /// 튜토리얼을 마친 화면. 첫 편지로 이어집니다.
+  Widget _lessonDoneCard() {
+    final letter = game.isOpen(0) && !game.isDone(0);
+    return _card([
+      Text('떠날 준비가 됐어요', style: jua(32, cream), textAlign: TextAlign.center),
+      const SizedBox(height: 16),
+      _rule(const _RockIcon(), '배 3척을 모두 잃으면 끝나요'),
+      _rule(const _LanternIcon(), '등불을 이어 모으면 점수 ×2, ×3'),
+      _rule(const _GrazeIcon(), '바위를 살짝 스치면 보너스'),
+      const SizedBox(height: 8),
+      if (letter) ...[
+        const Text('강가에서 편지 한 통이 왔어요.', style: TextStyle(fontSize: 16, color: soft), textAlign: TextAlign.center),
+        const SizedBox(height: 14),
+        _GoButton('편지 읽기', _readAfterLesson, autofocus: true),
+      ] else
+        _GoButton('출발하기', _start, autofocus: true),
+      const SizedBox(height: 12),
+      _LineButton('메뉴로', game.toMenu),
+    ]);
+  }
+
   Widget _overlay() {
     return ListenableBuilder(
       listenable: Listenable.merge([game.phase, _paper]),
       builder: (_, _) {
+        if (game.lessonWaiting) return const SizedBox.shrink();
         final p = game.phase.value;
         final paper = _paper.value;
         final card = paper != null ? (paper.card ? _postcard() : _paperCard(paper)) : switch (p) {
@@ -437,7 +522,7 @@ class _GameScreenState extends State<GameScreen> {
               const SizedBox(height: 16),
               _GoButton('계속하기', game.resume),
             ]),
-          Phase.over => _overCard(),
+          Phase.over => game.lesson != null ? _lessonDoneCard() : _overCard(),
           _ => null,
         };
         if (card == null) return const SizedBox.shrink();
@@ -471,18 +556,19 @@ class _GameScreenState extends State<GameScreen> {
     );
   }
 
-  Widget _menuCard() {
-    Widget rule(CustomPainter icon, String text) => Container(
+  /// 그림과 한 줄 설명.
+  Widget _rule(CustomPainter icon, String text) => Container(
           margin: const EdgeInsets.only(bottom: 8),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(12)),
           child: Row(children: [
             ClipRRect(borderRadius: BorderRadius.circular(6), child: CustomPaint(size: const Size(36, 36), painter: icon)),
             const SizedBox(width: 12),
-            Expanded(child: Text(text, style: const TextStyle(fontSize: 15, color: soft))),
+            Expanded(child: Text(keepAll(text), semanticsLabel: text, style: const TextStyle(fontSize: 15, color: soft))),
           ]),
         );
 
+  Widget _menuCard() {
     return _card([
       Text('강물 등불', style: jua(44, cream), textAlign: TextAlign.center),
       const SizedBox(height: 12),
@@ -491,9 +577,9 @@ class _GameScreenState extends State<GameScreen> {
       const SizedBox(height: 14),
       _LetterChip(game: game, letter: _shownLetter, onOpen: _openPaper),
       const SizedBox(height: 8),
-      rule(const _RockIcon(), '바위·통나무 피하기 · 배 3척'),
-      rule(const _LanternIcon(), '등불 연속 수집 ×2, ×3'),
-      rule(const _GrazeIcon(), '아슬아슬 스치면 보너스'),
+      _rule(const _RockIcon(), '바위·통나무 피하기 · 배 3척'),
+      _rule(const _LanternIcon(), '등불 연속 수집 ×2, ×3'),
+      _rule(const _GrazeIcon(), '아슬아슬 스치면 보너스'),
       const SizedBox(height: 4),
       _LevelPanel(game: game, art: art),
       if (game.decoChoices.isNotEmpty) _DecoPicker(game: game),
@@ -503,6 +589,12 @@ class _GameScreenState extends State<GameScreen> {
       _DiffPicker(game: game),
       const SizedBox(height: 16),
       _GoButton('시작하기', _start),
+      const SizedBox(height: 4),
+      TextButton(
+        onPressed: _startLesson,
+        style: TextButton.styleFrom(foregroundColor: soft, minimumSize: const Size.fromHeight(44)),
+        child: const Text('조작 배우기', style: TextStyle(fontSize: 15)),
+      ),
     ]);
   }
 
@@ -577,6 +669,9 @@ class _GameScreenState extends State<GameScreen> {
       const SizedBox(height: 8),
       Text('${game.section.name}까지 · ${game.dist.floor()}m',
           style: const TextStyle(fontSize: 14, color: muted), textAlign: TextAlign.center),
+      const SizedBox(height: 2),
+      Text('지금까지 모은 등불 ${withCommas(game.lanterns)}개',
+          style: const TextStyle(fontSize: 14, color: muted), textAlign: TextAlign.center),
       if (game.runLetter ?? (game.runLamps ? 2 : null) case final i?) ...[
         const SizedBox(height: 12),
         _LetterResult(game: game, letter: i),
@@ -595,6 +690,48 @@ class _GameScreenState extends State<GameScreen> {
       _LineButton('난이도 바꾸기', game.toMenu),
     ]);
   }
+}
+
+/// 12345 → '12,345'
+String withCommas(int n) => '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+
+/// 튜토리얼 안내: 지금 할 일과 진행 점.
+class _LessonNote extends StatelessWidget {
+  const _LessonNote({super.key, required this.step, required this.n});
+  final LessonStep step;
+  final int n;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        label: '${step.title}. ${step.note} ${step.goal}번 중 $n번',
+        excludeSemantics: true,
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 320),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+          decoration: BoxDecoration(
+            color: const Color(0xD90B2233),
+            border: Border.all(color: const Color(0x1FFFFFFF)),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(step.title, style: jua(24, cream), textAlign: TextAlign.center),
+            const SizedBox(height: 6),
+            Text(step.note, style: const TextStyle(fontSize: 15, color: soft), textAlign: TextAlign.center),
+            const SizedBox(height: 10),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              for (var i = 0; i < step.goal; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: i < n ? glow : const Color(0x33FFFFFF)),
+                ),
+            ]),
+          ]),
+        ),
+      );
 }
 
 /// 편지 연습 버튼 글. 예: '편지 연습 · 연꽃 못부터'

@@ -7,6 +7,7 @@ import 'package:river_lantern/letters.dart';
 import 'package:river_lantern/main.dart';
 import 'package:river_lantern/progress.dart';
 import 'package:river_lantern/store.dart';
+import 'package:river_lantern/tutorial.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 대표 화면 크기(논리 px, 근사값).
@@ -57,6 +58,20 @@ void main() {
         }
 
         await check('메뉴');
+        await tap('조작 배우기');
+        for (final s in LessonStep.values) {
+          game.lesson!.view.value = (step: s, n: 1);
+          await check('튜토리얼(${s.title})');
+          await tester.pump(const Duration(milliseconds: 300));
+          // 안내 글이 건너뛰기 버튼이나 배를 가리지 않습니다.
+          final note = tester.getRect(find.ancestor(of: find.text(s.title), matching: find.byType(Container)).first);
+          final river = tester.getRect(find.byType(GameWidget<RiverGame>));
+          expect(note.overlaps(tester.getRect(find.text('건너뛰기'))), isFalse, reason: '$name ${s.title}');
+          expect(note.bottom, lessThan(river.top + game.boatY - 150), reason: '$name ${s.title}');
+        }
+        game.phase.value = Phase.over;
+        await check('튜토리얼을 마친 화면');
+        await tap('메뉴로');
         await tap('편지 한 통이 와 있어요');
         expect(find.text(firstLetter.title), findsOneWidget);
         await check('첫 편지');
@@ -70,6 +85,7 @@ void main() {
         game.resume();
         game.score.value = 99999;
         game.got = 999;
+        game.lanterns = 123456;
         game.maxChain = 999;
         game.grazes = 999;
         game.cause = 'whirl';

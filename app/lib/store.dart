@@ -40,6 +40,18 @@ class Store {
   int get reached => _p.getInt('river-lantern-reached') ?? 0;
   set reached(int v) => _p.setInt('river-lantern-reached', v);
 
+  /// 지금까지 모은 등불 수(모든 판의 합). 강가가 자라는 기준으로 쓸 값입니다.
+  int get lanterns => _p.getInt('river-lantern-lanterns') ?? 0;
+  set lanterns(int v) => _p.setInt('river-lantern-lanterns', v);
+
+  /// 첫 실행 튜토리얼을 마쳤거나 건너뛰었는지.
+  bool get tutorialDone => _p.getBool('river-lantern-tutorial') ?? false;
+  set tutorialDone(bool v) => _p.setBool('river-lantern-tutorial', v);
+
+  /// 앱을 켤 때 튜토리얼부터 시작할지. 튜토리얼이 생기기 전부터 하던 사람에게는 나오지 않습니다.
+  bool get needsTutorial =>
+      !tutorialDone && xp == 0 && letterProgress(0) == 0 && !['easy', 'normal', 'hard'].any((d) => best(d) > 0);
+
   /// 세 번째 편지: 모은 다리 그림(비트 합. 1 달, 2 토끼)과 지금 다리에 건 그림(0 없음, 1 달, 2 토끼).
   int get lampArts => _p.getInt('river-lantern-lamps') ?? 0;
   set lampArts(int v) => _p.setInt('river-lantern-lamps', v);

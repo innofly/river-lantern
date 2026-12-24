@@ -16,6 +16,7 @@ import 'sound.dart';
 import 'progress.dart';
 import 'store.dart';
 import 'theme.dart';
+import 'tutorial.dart';
 
 /// 게임 진행 상태.
 enum Phase { menu, play, pause, crash, over }
@@ -218,9 +219,11 @@ class Popup {
 class RiverGame extends FlameGame {
   /// [seed]를 주면 패턴 순서가 늘 같습니다(테스트용).
   /// [art]가 없으면(테스트 등) 그림 파일 대신 코드로 그립니다. 게임 진행은 똑같습니다.
-  RiverGame(this.store, this.sfx, {int? seed, this.art})
+  /// [firstLesson]이면 화면 크기가 정해지는 대로 튜토리얼부터 시작합니다.
+  RiverGame(this.store, this.sfx, {int? seed, this.art, bool firstLesson = false})
       : _rng = math.Random(seed),
-        _scene = art == null ? null : Scene(art) {
+        _scene = art == null ? null : Scene(art),
+        _lessonWaiting = firstLesson {
     diff = diffs[store.diff] ?? diffs['normal']!;
     best.value = store.best(diff.id);
     xp = effectiveXp(store.xp);
@@ -236,6 +239,7 @@ class RiverGame extends FlameGame {
     bridgeAtStart = bridge.value;
     lampsAtStart = lamps.value;
     runLetter = activeLetter;
+    lanterns = store.lanterns;
   }
 
   final Store store;
@@ -285,6 +289,44 @@ class RiverGame extends FlameGame {
 
   /// 마지막 판의 경험치 결과. 게임 오버 화면에서 씁니다.
   RunReward? reward;
+
+  /// 지금까지 모은 등불 수(모든 판의 합). 그만둔 판도 넣고, 편지 연습과 튜토리얼은 뺍니다.
+  int lanterns = 0;
+
+  /// 폰에 적습니다. 등불마다 쓰지 않고 부딪힐 때, 멈출 때, 구간이 바뀔 때, 출발할 때 한꺼번에 씁니다.
+  /// 앱이 뒤로 가면 자동으로 멈추므로, 플레이 중에 앱을 닫아도 남습니다.
+  void _saveLanterns() {
+    if (lanterns != store.lanterns) store.lanterns = lanterns;
+  }
+
+  // ---------- 튜토리얼(tutorial.dart) ----------
+
+  /// 배우는 중이거나 막 마쳤으면(phase가 over) 그 진행 상태. 보통 판이면 null.
+  Lesson? lesson;
+
+  /// 앱을 처음 켜서 튜토리얼이 곧 시작되는지. 이때는 메뉴를 보여 주지 않습니다.
+  bool get lessonWaiting => _lessonWaiting;
+  bool _lessonWaiting;
+
+  void startLesson() => start(asLesson: true);
+
+  /// 튜토리얼에서 단계를 해냈을 때의 칭찬.
+  void cheer(String text) {
+    _popup(W / 2, boatY - 90, text, const Color(0xFFFFE6A0), size: 26);
+    sfx.play('combo.wav');
+    HapticFeedback.lightImpact();
+  }
+
+  void _stepLesson(Lesson l, double dt, double v) {
+    l.tick(this, dt, v);
+    if (!l.finished) return;
+    store.tutorialDone = true;
+    _clearRiver();
+    score.value = 0;
+    chain = 0;
+    chainT = 0;
+    phase.value = Phase.over;
+  }
 
   // ---------- 편지(letters.dart) ----------
 
@@ -772,8 +814,12 @@ class RiverGame extends FlameGame {
   }
 
   /// 출발합니다. [practiceOf]를 주면 그 편지의 구간에서 시작하는 연습입니다([startPractice]).
-  void start({int? practiceOf}) {
+  /// [asLesson]이면 튜토리얼입니다([startLesson]).
+  void start({int? practiceOf, bool asLesson = false}) {
+    _saveLanterns();
     practice = practiceOf;
+    lesson = asLesson ? Lesson() : null;
+    _lessonWaiting = false;
     _practiceEnd = -1;
     _lastBridgeAt = -1e9;
     obs = [];
@@ -796,8 +842,8 @@ class RiverGame extends FlameGame {
     bellsAtStart = bells.value;
     bridgeAtStart = bridge.value;
     lampsAtStart = lamps.value;
-    runLetter = activeLetter;
-    runLamps = lampLeft;
+    runLetter = asLesson ? null : activeLetter;
+    runLamps = !asLesson && lampLeft;
     chimeRing = -1;
     _chimeRungIdx = -1;
     _lastBellAt = -1e9;
@@ -811,7 +857,11 @@ class RiverGame extends FlameGame {
     lives.value = maxLives;
     boatX = boatTx = W / 2;
     tilt = 0;
-    dist = practiceOf == null ? debugStartMeters.toDouble() : sectionStartMeters(practiceOf);
+    dist = asLesson
+        ? 0
+        : practiceOf == null
+            ? debugStartMeters.toDouble()
+            : sectionStartMeters(practiceOf);
     _enterSection(sectionIndexAt(dist), announce: false);
     if (practiceOf != null) _showBanner();
     _acc = 0;
@@ -822,6 +872,7 @@ class RiverGame extends FlameGame {
 
   void pause() {
     if (phase.value != Phase.play) return;
+    _saveLanterns();
     phase.value = Phase.pause;
     sfx.pauseAmbient();
   }
@@ -832,6 +883,12 @@ class RiverGame extends FlameGame {
     sfx.resumeAmbient();
   }
 
+  void skipLesson() {
+    if (lesson == null) return;
+    pause();
+    toMenu();
+  }
+
   /// 메뉴로 갑니다. 일시정지 중에 그만두면 그 판은 기록하지 않고 강을 비웁니다.
   void toMenu() {
     if (phase.value == Phase.pause) {
@@ -840,6 +897,9 @@ class RiverGame extends FlameGame {
       chain = 0;
       chainT = inv = flash = shake = 0;
     }
+    // 튜토리얼 중에 메뉴로 가면 건너뛴 것으로 봅니다.
+    if (lesson != null) store.tutorialDone = true;
+    lesson = null;
     practice = null;
     phase.value = Phase.menu;
     sfx.resumeAmbient();
@@ -871,6 +931,7 @@ class RiverGame extends FlameGame {
       }
       return;
     }
+    _saveLanterns();
     _showBanner();
     sfx.play('section.wav');
   }
@@ -1015,6 +1076,7 @@ class RiverGame extends FlameGame {
       _acc = 0;
       return;
     }
+    if (_lessonWaiting) startLesson();
     _acc += math.min(dt, maxFrame);
     while (_acc >= step - 1e-9) {
       _acc -= step;
@@ -1026,7 +1088,7 @@ class RiverGame extends FlameGame {
     t += dt;
     final ph = phase.value;
     if (ph == Phase.play) {
-      speed = math.min(diff.max, diff.s0 + t * diff.acc);
+      speed = lesson?.speedFor(this) ?? math.min(diff.max, diff.s0 + t * diff.acc);
       inv = debugGod ? 1 : math.max(0, inv - dt);
       if (keyDir != 0) boatTx = (boatTx + keyDir * 380 * dt).clamp(bank + edgeReach, W - bank - edgeReach).toDouble();
       final px = boatX;
@@ -1036,7 +1098,7 @@ class RiverGame extends FlameGame {
       _swingBell(dt, (boatX - px) / dt);
       final target = ((boatX - px) / dt * .0012).clamp(-.32, .32);
       tilt += (target - tilt) * math.min(1, dt * 10);
-      dist += speed * dt / 45;
+      if (lesson == null) dist += speed * dt / 45;
       final idx = sectionIndexAt(dist);
       if (idx != secIdx) _enterSection(idx);
       if (chainT > 0) {
@@ -1064,7 +1126,7 @@ class RiverGame extends FlameGame {
 
     final v = speed * dt;
     flow += v;
-    if (ph == Phase.play) {
+    if (ph == Phase.play && lesson == null) {
       untilNext -= v;
       if (untilNext <= 0) spawnPattern(_pickPattern());
     }
@@ -1152,6 +1214,7 @@ class RiverGame extends FlameGame {
     if (phase.value == Phase.play) _collide();
     _stepBridge(dt);
     if (phase.value == Phase.play) _stepPractice(dt);
+    if (lesson case final l? when phase.value == Phase.play) _stepLesson(l, dt, v);
   }
 
   /// 소용돌이가 배와 근처 등불을 가운데로 끌어당깁니다.
@@ -1321,6 +1384,8 @@ class RiverGame extends FlameGame {
       final a = rnd(0, math.pi * 2), s = rnd(40, 140);
       sparks.add(Spark(l.x, l.y, math.cos(a) * s, math.sin(a) * s - 40, 1, const Color(0xFFFFD27A)));
     }
+    if (lesson case final lesson?) return lesson.onCollect(this);
+    if (practice == null) lanterns++;
     if (!letterDone) _addStar();
     if (l.bell >= 0 && activeLetter == 1 && l.bell == bells.value) _addBell(l);
   }
@@ -1419,7 +1484,14 @@ class RiverGame extends FlameGame {
   }
 
   void _hitBoat(String kind) {
-    lives.value--;
+    _saveLanterns();
+    // 튜토리얼에서는 배를 잃지 않습니다.
+    if (lesson case final l?) {
+      l.onHit();
+      _popup(W / 2, boatY - 90, '괜찮아요, 다시 해 봐요', const Color(0xFFBFE6FF), size: 20);
+    } else {
+      lives.value--;
+    }
     flash = 1;
     chain = 0;
     chainT = 0;
@@ -1512,6 +1584,7 @@ class RiverGame extends FlameGame {
       _drawWorldPlain(c);
     }
     _drawStarFlight(c);
+    if (phase.value == Phase.play || phase.value == Phase.pause) lesson?.draw(c, this);
     final kp = Paint();
     for (final s in sparks) {
       kp.color = s.color.withValues(alpha: s.life.clamp(0, 1).toDouble());
@@ -1526,7 +1599,8 @@ class RiverGame extends FlameGame {
     }
     c.restore();
     _drawBanner(c);
-    if (phase.value == Phase.play && chain >= 2) {
+    // 튜토리얼에서는 건너뛰기 버튼과 겹치므로 연속 표시를 그리지 않습니다.
+    if (phase.value == Phase.play && chain >= 2 && lesson == null) {
       scene != null
           ? scene.drawChainBadge(c, this)
           : drawChainBadge(c, W, chain, mult, chainT / chainWindow);
