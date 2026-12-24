@@ -70,6 +70,25 @@ class LaunchArt {
     return LaunchArt(images.sublist(0, _layers.length), images.last);
   }
 
+  static int _index(String name) => _layers.indexWhere((l) => l.$1 == name);
+
+  /// 층 하나의 그림.
+  ui.Image layer(String name) => images[_index(name)];
+
+  /// 층 하나를 시작 화면에서의 자리(launchSize 좌표)와 불투명도로 그립니다.
+  void drawLayer(Canvas c, String name) {
+    final i = _index(name);
+    final (_, _, rect, alpha) = _layers[i];
+    final img = images[i];
+    c.drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        rect,
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..color = Color.fromRGBO(255, 255, 255, alpha));
+  }
+
   void dispose() {
     for (final i in images) {
       i.dispose();

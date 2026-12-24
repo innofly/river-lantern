@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'art.dart';
 import 'dock.dart';
 import 'game.dart';
+import 'lantern_card.dart';
 import 'launch.dart';
 import 'letters.dart';
 import 'level.dart' show sectionStarts, sections;
@@ -166,6 +167,12 @@ class _GameScreenState extends State<GameScreen> {
     _paper.value = null;
     game.startPractice();
   }
+
+  /// 문구를 골라 그림 엽서로 보내는 화면.
+  void _openLanternCard() => Navigator.of(context).push(PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) => const LanternCardPage(),
+        transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+      ));
 
   void _startLesson() {
     sfx.init();
@@ -606,11 +613,16 @@ class _GameScreenState extends State<GameScreen> {
       const SizedBox(height: 16),
       _GoButton('시작하기', _start),
       const SizedBox(height: 4),
-      TextButton(
-        onPressed: _startLesson,
-        style: TextButton.styleFrom(foregroundColor: soft, minimumSize: const Size.fromHeight(44)),
-        child: const Text('조작 배우기', style: TextStyle(fontSize: 15)),
-      ),
+      Row(children: [
+        for (final (label, onTap) in [('조작 배우기', _startLesson), ('등불 엽서', _openLanternCard)])
+          Expanded(
+            child: TextButton(
+              onPressed: onTap,
+              style: TextButton.styleFrom(foregroundColor: soft, minimumSize: const Size.fromHeight(44)),
+              child: Text(label, style: const TextStyle(fontSize: 15)),
+            ),
+          ),
+      ]),
     ]);
   }
 
