@@ -29,7 +29,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // 세로 화면 고정. 가로로 돌리면 앞을 내다볼 거리가 너무 짧아집니다.
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  // 준비 화면 그림을 먼저 읽어, 시스템 시작 화면이 사라지는 순간 바로 이어지게 합니다. 못 읽으면 남색만 보입니다.
+  // 시작 화면 그림을 먼저 읽어, 시스템 시작 화면이 사라지는 순간 바로 이어지게 합니다. 못 읽으면 남색만 보입니다.
   final launch = await LaunchArt.load().then<LaunchArt?>((a) => a, onError: (_) => null);
   runApp(LaunchGate(art: launch, load: prepareApp));
 }

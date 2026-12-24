@@ -44,10 +44,10 @@
   <title>강물 등불</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#02122A">
-  <!-- 앱을 내려받는 동안 보이는 화면. 앱 안의 준비 화면(lib/launch.dart)과 같은 배치입니다. -->
+  <!-- 앱을 내려받는 동안 보이는 화면. 앱 안의 시작 화면(lib/launch.dart)이 움직이기 직전의 모습입니다. -->
   <style>
     html, body { margin: 0; height: 100%; background: #02122A; }
-    #launch { position: fixed; inset: 0; background: url(assets/assets/images/launch/river.webp) center / cover; }
+    #launch { position: fixed; inset: 0; background: url(launch.webp) center / cover; }
     #launch img { position: absolute; left: 50%; top: 33.8%; width: 30.5vh; transform: translate(-50%, -50%); }
     @media (min-aspect-ratio: 4/5) { #launch { background-size: auto 100%; background-repeat: no-repeat; } }
   </style>

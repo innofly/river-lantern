@@ -3,7 +3,7 @@
 - 아이폰: 아이콘 15개(투명 없음), 시작 화면 배경과 제목
 - 안드로이드: 예전 폰용 아이콘, 적응형 아이콘의 앞 그림, 시스템 시작 화면 가운데 그림
 - 웹: 파비콘과 홈 화면 아이콘
-- 앱 안: 게임을 준비하는 동안 보여 줄 배경과 제목(assets/images/launch)
+- 앱 안: 움직이는 시작 화면의 층과 제목(assets/images/launch). 등불 뒤의 빛은 여기서 새로 그립니다.
 
 실행: python3 tool/prepare_launch.py   (app 폴더에서)
 필요: Pillow, numpy
@@ -24,7 +24,8 @@ XC = APP / 'ios' / 'Runner' / 'Assets.xcassets'
 NAVY = (2, 18, 42)  # #02122A
 
 icon = Image.open(SRC / 'icon.png').convert('RGB')
-river = Image.open(SRC / 'river-background.png').convert('RGB')
+LAYERS = SRC / 'layers'
+layout = json.loads((LAYERS / 'layout.json').read_text())['layers']
 N = icon.width
 
 
@@ -87,9 +88,41 @@ text = Image.new('RGBA', (TW, TH), (255, 237, 199, 0))
 ImageDraw.Draw(text).text((TW / 2, TH / 2), '강물 등불', font=font, fill=(255, 237, 199, 255), anchor='mm')
 title.alpha_composite(text)
 
+# ---------- 시작 화면의 층 ----------
+def lantern_glow(size):
+    """등불 뒤의 빛. 자료의 lantern_glow.png는 남색 위에서 탁해 보여, 처음 시작 화면 원화에서 잰 색과 세기로 그립니다."""
+    # (등불 가운데로부터의 거리, 불투명도). 거리는 928x1695 기준입니다.
+    d = [0, 95, 110, 125, 140, 155, 170, 185, 200, 215, 230, 245, 262, 276]
+    a = [.5, .5, .44, .35, .265, .195, .138, .096, .064, .041, .022, .01, .003, 0]
+    y, x = (np.mgrid[0:size, 0:size] + .5) / size * 552 - 276
+    alpha = np.interp(np.hypot(x / 1.03, y), d, a) * 255
+    # 아주 옅은 빛에서 띠가 보이지 않게 잡음을 조금 섞습니다.
+    alpha += np.random.default_rng(1).random(alpha.shape) - .5
+    out = np.empty((size, size, 4), 'uint8')
+    out[..., :3] = (255, 124, 14)
+    out[..., 3] = np.clip(np.round(np.where(np.hypot(x / 1.03, y) < 262, alpha, 0)), 0, 255)
+    return Image.fromarray(out)
+
+
+OUT = APP / 'assets' / 'images' / 'launch'
+still = Image.new('RGBA', (928, 1695))  # 움직이기 직전의 모습(제목 제외)
+for l in layout:
+    if l['id'] == 'title':
+        continue
+    x, y, w, h = map(round, l['rect'])
+    pic = Image.open(LAYERS / l['file']).convert('RGBA')
+    if l['id'] == 'lantern_glow':
+        pic, y = lantern_glow(w), 885 - h // 2
+    save(pic.convert('RGB') if l['id'] == 'river_clean' else pic, OUT / f"{l['id']}.webp", quality=88, method=6)
+    pic = pic.resize((w, h), Image.LANCZOS)
+    pic.putalpha(pic.getchannel('A').point(lambda v, k=l['alpha']: round(v * k)))
+    still.alpha_composite(pic, (x, y))
+still = still.convert('RGB')
+save(title, OUT / 'title.webp', quality=92, method=6)
+
 # ---------- 아이폰 시작 화면 ----------
 info = {'version': 1, 'author': 'xcode'}
-save(river, XC / 'LaunchBackground.imageset' / 'LaunchBackground.jpg', quality=92, subsampling=0)
+save(still, XC / 'LaunchBackground.imageset' / 'LaunchBackground.jpg', quality=92, subsampling=0)
 (XC / 'LaunchBackground.imageset' / 'Contents.json').write_text(
     json.dumps({'images': [{'idiom': 'universal', 'filename': 'LaunchBackground.jpg'}], 'info': info}, indent=2) + '\n')
 names = []
@@ -98,10 +131,6 @@ for k in (1, 2, 3):
     save(title.resize((TW * k // 3, TH * k // 3), Image.LANCZOS), XC / 'LaunchTitle.imageset' / n)
     names.append({'idiom': 'universal', 'filename': n, 'scale': f'{k}x'})
 (XC / 'LaunchTitle.imageset' / 'Contents.json').write_text(json.dumps({'images': names, 'info': info}, indent=2) + '\n')
-
-# ---------- 앱 안의 준비 화면 ----------
-save(river, APP / 'assets' / 'images' / 'launch' / 'river.webp', quality=88, method=6)
-save(title, APP / 'assets' / 'images' / 'launch' / 'title.webp', quality=92, method=6)
 
 # ---------- 안드로이드 ----------
 # 그림의 배는 폭의 82%라, 적응형 아이콘(108dp 중 가운데 원 72dp만 보임)에서는 .7배로 줄여야 배 끝이 잘리지 않습니다.
@@ -124,3 +153,4 @@ for s in (192, 512):
     save(rounded(s, .2), APP / 'web' / 'icons' / f'Icon-{s}.png')
     save(on_navy(placed(s, .92)), APP / 'web' / 'icons' / f'Icon-maskable-{s}.png')
 save(fit(icon, 180), APP / 'web' / 'icons' / 'apple-touch-icon.png')
+save(still, APP / 'web' / 'launch.webp', quality=85, method=6)

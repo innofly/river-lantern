@@ -1,0 +1,315 @@
+{
+  "assetFolder": "assets/images/river_lantern/launch",
+  "referenceSize": [
+    928,
+    1695
+  ],
+  "unit": "design pixel",
+  "order": "back-to-front",
+  "rectFormat": [
+    "left",
+    "top",
+    "width",
+    "height"
+  ],
+  "pivots": {
+    "boat": [
+      461,
+      1095
+    ],
+    "lamp": [
+      461,
+      1006
+    ]
+  },
+  "layers": [
+    {
+      "id": "river_clean",
+      "file": "river_clean.png",
+      "group": "background",
+      "rect": [
+        0,
+        0,
+        928,
+        1695
+      ],
+      "alpha": 1.0,
+      "pixels": [
+        928,
+        1695
+      ]
+    },
+    {
+      "id": "moon_reflection",
+      "file": "moon_reflection.png",
+      "group": "moon",
+      "rect": [
+        267,
+        66,
+        402,
+        324
+      ],
+      "alpha": 0.79,
+      "pixels": [
+        804,
+        648
+      ]
+    },
+    {
+      "id": "ripple",
+      "file": "ripple.png",
+      "group": "water",
+      "rect": [
+        167,
+        1055,
+        588,
+        72
+      ],
+      "alpha": 0.69,
+      "pixels": [
+        1176,
+        144
+      ]
+    },
+    {
+      "id": "glint_01",
+      "file": "glint_01.png",
+      "group": "reflection",
+      "rect": [
+        288,
+        1101,
+        346,
+        36
+      ],
+      "alpha": 0.99,
+      "pixels": [
+        692,
+        72
+      ]
+    },
+    {
+      "id": "glint_02",
+      "file": "glint_02.png",
+      "group": "reflection",
+      "rect": [
+        329,
+        1139,
+        264,
+        31
+      ],
+      "alpha": 0.98,
+      "pixels": [
+        528,
+        62
+      ]
+    },
+    {
+      "id": "glint_03",
+      "file": "glint_03.png",
+      "group": "reflection",
+      "rect": [
+        372,
+        1172,
+        174,
+        23
+      ],
+      "alpha": 0.9,
+      "pixels": [
+        348,
+        46
+      ]
+    },
+    {
+      "id": "glint_04",
+      "file": "glint_04.png",
+      "group": "reflection",
+      "rect": [
+        408,
+        1201,
+        105,
+        18
+      ],
+      "alpha": 0.79,
+      "pixels": [
+        210,
+        36
+      ]
+    },
+    {
+      "id": "glint_05",
+      "file": "glint_05.png",
+      "group": "reflection",
+      "rect": [
+        431,
+        1226,
+        61,
+        15
+      ],
+      "alpha": 0.64,
+      "pixels": [
+        122,
+        30
+      ]
+    },
+    {
+      "id": "lantern_glow",
+      "file": "lantern_glow.png",
+      "group": "light",
+      "rect": [
+        185,
+        629,
+        552,
+        552
+      ],
+      "alpha": 1.0,
+      "pixels": [
+        1104,
+        1104
+      ]
+    },
+    {
+      "id": "boat_back",
+      "file": "boat_back.png",
+      "group": "boat",
+      "rect": [
+        231,
+        943,
+        460,
+        172
+      ],
+      "alpha": 1.0,
+      "pixels": [
+        920,
+        344
+      ]
+    },
+    {
+      "id": "lantern",
+      "file": "lantern.png",
+      "group": "lamp",
+      "rect": [
+        302,
+        722,
+        320,
+        356
+      ],
+      "alpha": 1.0,
+      "pixels": [
+        640,
+        712
+      ]
+    },
+    {
+      "id": "boat_front",
+      "file": "boat_front.png",
+      "group": "boat",
+      "rect": [
+        231,
+        943,
+        460,
+        172
+      ],
+      "alpha": 1.0,
+      "pixels": [
+        920,
+        344
+      ]
+    },
+    {
+      "id": "firefly_01",
+      "file": "firefly_01.png",
+      "group": "fly",
+      "rect": [
+        764.0,
+        717.0,
+        24,
+        24
+      ],
+      "alpha": 0.86,
+      "pixels": [
+        48,
+        48
+      ]
+    },
+    {
+      "id": "firefly_02",
+      "file": "firefly_02.png",
+      "group": "fly",
+      "rect": [
+        177.0,
+        825.0,
+        40,
+        40
+      ],
+      "alpha": 0.88,
+      "pixels": [
+        80,
+        80
+      ]
+    },
+    {
+      "id": "firefly_03",
+      "file": "firefly_03.png",
+      "group": "fly",
+      "rect": [
+        651.0,
+        910.0,
+        54,
+        54
+      ],
+      "alpha": 1.0,
+      "pixels": [
+        108,
+        108
+      ]
+    },
+    {
+      "id": "firefly_04",
+      "file": "firefly_04.png",
+      "group": "fly",
+      "rect": [
+        127.0,
+        1066.0,
+        36,
+        36
+      ],
+      "alpha": 0.95,
+      "pixels": [
+        72,
+        72
+      ]
+    },
+    {
+      "id": "firefly_05",
+      "file": "firefly_05.png",
+      "group": "fly",
+      "rect": [
+        707.0,
+        1150.0,
+        56,
+        56
+      ],
+      "alpha": 1.0,
+      "pixels": [
+        112,
+        112
+      ]
+    },
+    {
+      "id": "title",
+      "file": "title.png",
+      "group": "logo",
+      "rect": [
+        160,
+        473,
+        608,
+        200
+      ],
+      "alpha": 1.0,
+      "pixels": [
+        1216,
+        400
+      ]
+    }
+  ]
+}
