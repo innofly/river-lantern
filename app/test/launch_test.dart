@@ -91,9 +91,9 @@ void main() {
       final k = LaunchScreen.scaleFor(size);
       double y(double art) => size.height / 2 + (art - launchSize.height / 2) * k;
       final prompt = tester.getRect(find.text('화면을 눌러 시작하세요'));
-      // 등불 꼭대기는 733, 가장 아래 금빛 반사는 1241. 배가 7만큼 오르내립니다.
-      final lanternTop = y(733 - 7);
-      expect(prompt.top, greaterThan(y(1241 + 4)), reason: '$size');
+      // 등불 꼭대기는 733, 가장 아래 금빛 반사는 1241. 배는 launchBob만큼 오르내립니다.
+      final lanternTop = y(733 - launchBob);
+      expect(prompt.top, greaterThan(y(1241 + launchBob * launchWaterFollow)), reason: '$size');
       expect(prompt.bottom, lessThan(size.height - 24), reason: '$size');
       expect(title.center.dx, closeTo(size.width / 2, .5), reason: '$size');
       expect(title.left, greaterThan(0), reason: '$size');

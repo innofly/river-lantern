@@ -41,6 +41,13 @@ const _layers = <(String, _Move, Rect, double)>[
 /// 배가 기우는 축과, 배 안에서 등불이 기우는 축.
 const _boatPivot = Offset(461, 1095), _lampPivot = Offset(461, 1006);
 
+/// 배의 흔들림: 한 번 오르내리는 시간(초), 위아래 폭, 배의 기울기와 배 안에서 등불이 반대로 기우는 정도(도).
+const launchBob = 12.0;
+const _swaySec = 4.2, _boatTilt = 2.1, _lampTilt = 2.6;
+
+/// 수면의 빛과 잔물결은 배를 조금만 따라갑니다.
+const launchWaterFollow = 4 / 7;
+
 /// 시작 화면 그림들.
 class LaunchArt {
   const LaunchArt(this.images, this.title);
@@ -185,9 +192,9 @@ class _RiverPainter extends CustomPainter {
     final e = Curves.easeInOut.transform((t / 1.6).clamp(0, 1).toDouble());
     double wave(double sec, [double phase = 0]) => math.sin((t / sec + phase) * 2 * math.pi) * e;
 
-    final bob = wave(4.8) * 7;
-    final tilt = wave(4.8, .18) * .86 * math.pi / 180;
-    final lampTilt = -wave(4.8, .12) * 1.22 * math.pi / 180;
+    final bob = wave(_swaySec) * launchBob;
+    final tilt = wave(_swaySec, .18) * _boatTilt * math.pi / 180;
+    final lampTilt = -wave(_swaySec, .12) * _lampTilt * math.pi / 180;
 
     c.save();
     c.clipRect(Offset.zero & size);
@@ -206,11 +213,11 @@ class _RiverPainter extends CustomPainter {
         case _Move.moon:
           a *= 1 - .1 * e + .1 * wave(6.2, .3);
         case _Move.water:
-          c.translate(0, bob * 4 / 7);
-          a *= 1 - .12 * e + .12 * wave(4.8, .25);
-          _stretch(c, rect.center, 1 + .02 * wave(4.8, .25));
+          c.translate(0, bob * launchWaterFollow);
+          a *= 1 - .12 * e + .12 * wave(_swaySec, .25);
+          _stretch(c, rect.center, 1 + .03 * wave(_swaySec, .25));
         case _Move.glint:
-          c.translate(0, bob * 4 / 7);
+          c.translate(0, bob * launchWaterFollow);
           a *= 1 - .16 * e + .16 * wave(2.3 + i * .23, i * .31);
           _stretch(c, rect.center, 1 + .035 * wave(2.7 + i * .19, i * .37));
         case _Move.boat || _Move.glow || _Move.lamp:
