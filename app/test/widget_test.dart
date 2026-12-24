@@ -41,10 +41,13 @@ class FakeAmbient implements Ambient {
   Future<void> resume() async => paused = false;
   @override
   Future<void> setVolume(double v) async => volume = v;
+  int rewinds = 0;
+  @override
+  Future<void> rewind() async => rewinds++;
 }
 
 class FakeSfx extends Sfx {
-  FakeSfx({super.muted});
+  FakeSfx({super.muted, super.music, super.effects});
 
   final ambient = FakeAmbient();
   Completer<void>? gate;
@@ -63,6 +66,18 @@ class FakeSfx extends Sfx {
 
   @override
   Future<Ambient> openAmbient(double volume) async => ambient..volume = volume;
+
+  final opened = <String, FakeAmbient>{};
+  int songFailures = 0;
+
+  @override
+  Future<Ambient> openSong(String file) async {
+    if (songFailures > 0) {
+      songFailures--;
+      throw Exception('음악을 읽지 못함');
+    }
+    return opened[file] = FakeAmbient()..paused = true;
+  }
 
   @override
   void play(String file, {double volume = 1}) {}

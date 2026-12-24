@@ -50,6 +50,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  fake_async: ^1.3.3
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -64,6 +65,8 @@ flutter:
 
   assets:
     - assets/audio/
+    # 구간별 배경음악: tool/make_music.py가 만듭니다.
+    - assets/audio/music/
     # 시작 화면: tool/prepare_launch.py가 art/river_lantern_launch의 원본으로 만듭니다.
     - assets/images/launch/
     # 그림: tool/prepare_art.py가 art/river_lantern의 원본으로 만듭니다.

@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'art.dart';
 import 'dock.dart';
+import 'haptics.dart';
 import 'game.dart';
 import 'lantern_card.dart';
 import 'launch.dart';
@@ -41,6 +42,7 @@ Future<void> main() async {
 Future<Widget> prepareApp() async {
   // 그림을 못 읽으면 예전처럼 코드로 그린 화면으로 시작합니다.
   final (store, art) = await (Store.open(), Art.load().then<Art?>((a) => a, onError: (_) => null)).wait;
+  Haptics.on = store.haptics;
   // 지금 레벨의 배 그림도 먼저 읽어 둡니다. 실패해도 기본 배로 플레이할 수 있습니다.
   await art?.boats(tierForLevel(levelForXp(effectiveXp(store.xp)))).catchError((_) {});
   return RiverApp(store: store, art: art, firstLesson: store.needsTutorial);
@@ -84,7 +86,7 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen> {
-  late final Sfx sfx = Sfx(muted: widget.store.muted);
+  late final Sfx sfx = Sfx(music: widget.store.music, effects: widget.store.effects);
   late final RiverGame game = RiverGame(widget.store, sfx, art: widget.art, firstLesson: widget.firstLesson);
   Art? get art => widget.art;
   late final AppLifecycleListener _life;
@@ -115,14 +117,23 @@ class _GameScreenState extends State<GameScreen> {
   void initState() {
     super.initState();
     _mute.value = sfx.muted;
-    if (widget.firstLesson) sfx.init();
+    // 시작 화면을 눌러 들어온 뒤라 웹에서도 바로 소리를 낼 수 있습니다.
+    sfx.init();
     // 앱이 백그라운드로 가거나 전화가 오면 자동으로 멈춥니다.
-    _life = AppLifecycleListener(onInactive: game.pause, onHide: game.pause);
+    _life = AppLifecycleListener(
+      onInactive: game.pause,
+      onHide: () {
+        game.pause();
+        sfx.setHidden(true);
+      },
+      onShow: () => sfx.setHidden(false),
+    );
   }
 
   @override
   void dispose() {
     _life.dispose();
+    sfx.dispose();
     super.dispose();
   }
 
@@ -189,9 +200,71 @@ class _GameScreenState extends State<GameScreen> {
   void _toggleMute() {
     sfx.init();
     sfx.setMuted(!sfx.muted);
-    widget.store.muted = sfx.muted;
+    _saveSound();
+  }
+
+  void _saveSound() {
+    widget.store
+      ..music = sfx.music
+      ..effects = sfx.effects;
     _mute.value = sfx.muted;
   }
+
+  /// 배경음, 효과음, 진동 스위치. 메뉴의 '소리 설정'과 일시정지 화면에 같은 것을 씁니다.
+  Widget _soundPanel() => _SoundPanel(
+        listen: _mute,
+        rows: [
+          (
+            '배경음',
+            '강물 소리와 음악',
+            () => sfx.music,
+            (v) {
+              sfx.setMusic(v);
+              _saveSound();
+            }
+          ),
+          (
+            '효과음',
+            '등불, 편지, 뱃고동',
+            () => sfx.effects,
+            (v) {
+              sfx.setEffects(v);
+              _saveSound();
+              sfx.play('coin4.wav');
+            }
+          ),
+          (
+            '진동',
+            '등불을 모으거나 부딪힐 때',
+            () => Haptics.on,
+            (v) {
+              Haptics.on = v;
+              widget.store.haptics = v;
+              Haptics.light();
+            }
+          ),
+        ],
+      );
+
+  void _openSound() => showDialog<void>(
+        context: context,
+        barrierLabel: '닫기',
+        barrierColor: const Color(0xB306121B),
+        builder: (context) => Dialog(
+          backgroundColor: const Color(0x00000000),
+          elevation: 0,
+          insetPadding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(
+            child: _card([
+              Text('소리 설정', style: jua(28, cream), textAlign: TextAlign.center),
+              const SizedBox(height: 14),
+              _soundPanel(),
+              const SizedBox(height: 14),
+              _LineButton('닫기', () => Navigator.of(context).pop()),
+            ]),
+          ),
+        ),
+      );
 
   void _togglePause() => game.phase.value == Phase.play ? game.pause() : game.resume();
 
@@ -543,6 +616,8 @@ class _GameScreenState extends State<GameScreen> {
               const SizedBox(height: 12),
               const Text('준비되면 다시 출발하세요.', style: TextStyle(fontSize: 16, color: soft), textAlign: TextAlign.center),
               const SizedBox(height: 16),
+              _soundPanel(),
+              const SizedBox(height: 16),
               _GoButton('계속하기', game.resume),
             ]),
           Phase.over => game.lesson != null ? _lessonDoneCard() : _overCard(),
@@ -613,14 +688,17 @@ class _GameScreenState extends State<GameScreen> {
       const SizedBox(height: 16),
       _GoButton('시작하기', _start),
       const SizedBox(height: 4),
-      Row(children: [
-        for (final (label, onTap) in [('조작 배우기', _startLesson), ('등불 엽서', _openLanternCard)])
-          Expanded(
-            child: TextButton(
-              onPressed: onTap,
-              style: TextButton.styleFrom(foregroundColor: soft, minimumSize: const Size.fromHeight(44)),
-              child: Text(label, style: const TextStyle(fontSize: 15)),
-            ),
+      Wrap(alignment: WrapAlignment.spaceEvenly, children: [
+        for (final (label, onTap) in [
+          ('조작 배우기', _startLesson),
+          ('등불 엽서', _openLanternCard),
+          ('소리 설정', _openSound),
+        ])
+          TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+                foregroundColor: soft, minimumSize: const Size(72, 44), padding: const EdgeInsets.symmetric(horizontal: 8)),
+            child: Text(label, style: const TextStyle(fontSize: 15)),
           ),
       ]),
     ]);
@@ -796,6 +874,65 @@ class _LineButton extends StatelessWidget {
           textStyle: jua(18),
         ),
         child: Text(label),
+      );
+}
+
+/// 켜고 끄는 스위치 줄 모음. 각 줄은 (이름, 설명, 지금 값, 바꾸기)입니다.
+class _SoundPanel extends StatefulWidget {
+  const _SoundPanel({required this.rows, required this.listen});
+  final List<(String, String, bool Function(), void Function(bool))> rows;
+
+  /// 화면 위 스피커 버튼으로 바뀌었을 때도 다시 그립니다.
+  final Listenable listen;
+
+  @override
+  State<_SoundPanel> createState() => _SoundPanelState();
+}
+
+class _SoundPanelState extends State<_SoundPanel> {
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: widget.listen,
+        builder: (_, _) => Column(children: [
+          for (final (name, note, get, set) in widget.rows)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Semantics(
+                toggled: get(),
+                label: '$name. $note',
+                excludeSemantics: true,
+                onTap: () => setState(() => set(!get())),
+                child: Material(
+                  color: const Color(0x0DFFFFFF),
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    onTap: () => setState(() => set(!get())),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(name, style: jua(18, ink)),
+                            const SizedBox(height: 2),
+                            Text(note, style: const TextStyle(fontSize: 13, color: muted)),
+                          ]),
+                        ),
+                        Switch(
+                          value: get(),
+                          onChanged: (v) => setState(() => set(v)),
+                          activeThumbColor: const Color(0xFF2A1503),
+                          activeTrackColor: glow,
+                          inactiveThumbColor: muted,
+                          inactiveTrackColor: const Color(0xFF0F2A3D),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ]),
       );
 }
 

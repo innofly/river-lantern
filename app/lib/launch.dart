@@ -9,6 +9,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'haptics.dart';
+
 /// 시작 화면의 남색. tool/prepare_launch.py의 NAVY와 같은 값입니다.
 const launchNavy = Color(0xFF02122A);
 
@@ -306,7 +308,8 @@ class _LaunchGateState extends State<LaunchGate> {
 
   void _tap() {
     if (_tapped) return;
-    HapticFeedback.selectionClick();
+    // 준비가 끝나기 전에는 진동 설정을 아직 읽지 못했으므로 울리지 않습니다.
+    if (_app != null) Haptics.tick();
     setState(() => _tapped = true);
   }
 

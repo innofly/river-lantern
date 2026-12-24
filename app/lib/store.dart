@@ -76,6 +76,12 @@ class Store {
   String get deco => _p.getString('river-lantern-deco') ?? '';
   set deco(String v) => _p.setString('river-lantern-deco', v);
 
-  bool get muted => _p.getBool('$_key-mute') ?? false;
-  set muted(bool v) => _p.setBool('$_key-mute', v);
+  /// 배경음, 효과음, 진동을 켰는지. 소리 설정이 나뉘기 전에 소리를 꺼 둔 사람은 배경음과 효과음이 꺼진 채로 시작합니다.
+  bool get music => _p.getBool('river-lantern-music') ?? !_oldMute;
+  set music(bool v) => _p.setBool('river-lantern-music', v);
+  bool get effects => _p.getBool('river-lantern-effects') ?? !_oldMute;
+  set effects(bool v) => _p.setBool('river-lantern-effects', v);
+  bool get haptics => _p.getBool('river-lantern-haptics') ?? true;
+  set haptics(bool v) => _p.setBool('river-lantern-haptics', v);
+  bool get _oldMute => _p.getBool('$_key-mute') ?? false;
 }

@@ -5,10 +5,10 @@ import 'package:flame/game.dart';
 import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle, Shadow, TextAlign;
-import 'package:flutter/services.dart';
 
 import 'art.dart';
 import 'dock.dart';
+import 'haptics.dart';
 import 'letters.dart';
 import 'level.dart';
 import 'paint.dart';
@@ -422,7 +422,7 @@ class RiverGame extends FlameGame {
   void cheer(String text) {
     _popup(W / 2, boatY - 90, text, const Color(0xFFFFE6A0), size: 26);
     sfx.play('combo.wav');
-    HapticFeedback.lightImpact();
+    Haptics.light();
   }
 
   void _stepLesson(Lesson l, double dt, double v) {
@@ -651,7 +651,7 @@ class RiverGame extends FlameGame {
       _popup(W / 2, boatY - 90, '달토끼배가 되었어요', const Color(0xFFFFE6A0), size: 22);
     }
     sfx.play('lamp.wav');
-    HapticFeedback.lightImpact();
+    Haptics.light();
     for (var i = 0; i < 18; i++) {
       final a = rnd(0, math.pi * 2), s = rnd(40, 150);
       sparks.add(Spark(W / 2, d.y + d.h, math.cos(a) * s, math.sin(a) * s - 40, 1, const Color(0xFFFFD27A)));
@@ -1037,6 +1037,7 @@ class RiverGame extends FlameGame {
     _fromSection = announce ? section : sections[idx % sections.length];
     secIdx = idx;
     look.value = section.theme.index;
+    sfx.setScene(section.theme.index);
     _markReached();
     secK = announce ? 0 : 1;
     _waterK = -1;
@@ -1419,17 +1420,24 @@ class RiverGame extends FlameGame {
         houseLight = _scene != null ? 1 : math.max(houseLight, .01);
         houseFlash = 1;
         sfx.play('star.wav');
+        Haptics.light();
       }
     }
     if (houseFlash > 0) houseFlash = math.max(0, houseFlash - dt / .7);
     if (houseLight > 0 && houseLight < 1) houseLight = math.min(1, houseLight + dt / .5);
-    if (houseBlink >= 0) houseBlink += dt;
+    if (houseBlink >= 0) {
+      // 뱃고동 "뿌뿌"의 두 번째 소리에 맞춘 진동. 소리를 꺼도 두 번을 느낄 수 있습니다.
+      final before = houseBlink;
+      houseBlink += dt;
+      if (before < .42 && houseBlink >= .42 && phase.value == Phase.play) Haptics.light();
+    }
     // 지난 판에 별을 단 집: 배가 가까워지면 뱃고동이 두 번 울리고 창문이 두 번 깜박입니다.
     if (houseBlink < 0 && starsAtStart >= firstLetter.goal && phase.value == Phase.play) {
       final p = housePos();
       if (p != null && p.dy > boatY - 150) {
         houseBlink = 0;
         sfx.play('horn.wav');
+        Haptics.light();
       }
     }
   }
@@ -1494,7 +1502,8 @@ class RiverGame extends FlameGame {
     final pts = 10 * mult;
     bonus += pts;
     sfx.play('coin${(chain - 1) % 8}.wav');
-    HapticFeedback.selectionClick();
+    // 배율이 오르는 순간에는 조금 더 또렷하게 한 번만 울립니다.
+    mult > before ? Haptics.light() : Haptics.tick();
     _popup(l.x, l.y - 18, '+$pts', const Color(0xFFFFD27A));
     if (mult > before) {
       _popup(boatX, boatY - 50, '연속 ×$mult', const Color(0xFFFFE2A8), size: 24);
@@ -1528,6 +1537,7 @@ class RiverGame extends FlameGame {
     final n = bells.value;
     if (n >= secondLetter.goal) {
       sfx.play('chime.wav');
+      Haptics.light();
       _chimeRings(boatX, boatY - 4);
       _popup(W / 2, boatY - 90, '풍경이 소리를 되찾았어요', const Color(0xFFFFE6A0), size: 22);
     } else {
@@ -1584,7 +1594,7 @@ class RiverGame extends FlameGame {
     bonus += pts;
     _popup(boatX, boatY - 40, '아슬아슬 +$pts', const Color(0xFFBFE6FF));
     sfx.play('graze.wav', volume: .8);
-    HapticFeedback.lightImpact();
+    Haptics.light();
   }
 
   void _popup(double x, double y, String text, Color color, {double size = 18}) {
@@ -1619,7 +1629,7 @@ class RiverGame extends FlameGame {
       inv = 1.8;
       shake = 7;
       sfx.play('hit.wav');
-      HapticFeedback.mediumImpact();
+      Haptics.medium();
       for (var i = 0; i < 10; i++) {
         final a = rnd(0, math.pi * 2), s = rnd(40, 120);
         sparks.add(Spark(boatX, boatY, math.cos(a) * s, math.sin(a) * s - 30, .8, const Color(0xFFCFE6F5)));
@@ -1630,7 +1640,7 @@ class RiverGame extends FlameGame {
       shake = 8;
       cause = kind;
       sfx.play('over.wav');
-      HapticFeedback.heavyImpact();
+      Haptics.heavy();
     }
   }
 
@@ -1664,7 +1674,10 @@ class RiverGame extends FlameGame {
     level.value = r.levelAfter;
     if (r.newBoat != null) art?.boats(boatTier).catchError((_) {});
     if (r.leveledUp) {
-      Future.delayed(Duration(milliseconds: newBest ? 1100 : 500), () => sfx.play('levelup.wav'));
+      Future.delayed(Duration(milliseconds: newBest ? 1100 : 500), () {
+        sfx.play('levelup.wav');
+        Haptics.light();
+      });
     }
   }
 
