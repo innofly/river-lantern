@@ -2,6 +2,7 @@ import 'package:flame/game.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:river_lantern/art.dart';
+import 'package:river_lantern/dock.dart';
 import 'package:river_lantern/game.dart';
 import 'package:river_lantern/letters.dart';
 import 'package:river_lantern/main.dart';
@@ -207,6 +208,30 @@ void main() {
         await tester.tap(find.bySemanticsLabel('다리에 토끼 등 걸기'));
         await tester.pump();
         expect(game.lamp.value, lampRabbit);
+        await tap('접어 두기');
+
+        // 나루의 등불길과 첫 후일담(앞에서 많이 넣어 둔 등불 수를 되돌리고 시작)
+        game.lanterns = 0;
+        game.store.dock = 0;
+        game.start();
+        game.lanterns = dockLightsAt;
+        game.store.news = newsArrived;
+        game.phase.value = Phase.over;
+        await check('게임 오버(등불길과 안부 편지)');
+        expect(find.text('나루에 등불길이 생겼어요'), findsOneWidget);
+        await tap('다시 하기');
+        expect(find.text(nightBoatStory.title), findsOneWidget);
+        await check('안부 편지');
+        await tap(nightBoatStory.go);
+        expect((game.dockOpening, game.nightBoat), (true, true));
+        await check('플레이(등불길)');
+        game.pause();
+        game.toMenu();
+        await check('메뉴(안부 편지를 읽은 뒤)');
+        await tap(thirdLetter.title);
+        await check('읽은 편지(안부 편지 다시 읽기)');
+        await tap('안부 편지 다시 읽기');
+        await check('안부 편지 다시 보기');
         await tap('접어 두기');
 
         // 강폭은 넓은 화면에서도 최대값을 넘지 않는다

@@ -112,7 +112,9 @@ class Scene {
     if (fade) _banks(c, g, from, 1 - k);
     _props(c, g);
     g.drawHouse(c);
+    g.drawDock(c);
     g.drawChime(c);
+    g.drawNightBoatIn(c);
 
     for (final o in g.obs) {
       if (o.kind == Kind.whirl) drawWhirl(c, o.x, o.y, g.t, line: themes[o.look].whirl);

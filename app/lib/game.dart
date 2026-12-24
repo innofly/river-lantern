@@ -8,6 +8,7 @@ import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle, Sh
 import 'package:flutter/services.dart';
 
 import 'art.dart';
+import 'dock.dart';
 import 'letters.dart';
 import 'level.dart';
 import 'paint.dart';
@@ -297,6 +298,113 @@ class RiverGame extends FlameGame {
   /// 앱이 뒤로 가면 자동으로 멈추므로, 플레이 중에 앱을 닫아도 남습니다.
   void _saveLanterns() {
     if (lanterns != store.lanterns) store.lanterns = lanterns;
+  }
+
+  // ---------- 출발 나루와 후일담(dock.dart) ----------
+
+  int _lanternsAtStart = 0;
+
+  /// 이번 판의 나루에 등불길이 있는지, 처음 켜지는 판인지(출발할 때 정합니다).
+  bool dockLit = false, dockOpening = false;
+
+  /// 처음 켜지는 판에서 켜진 등의 수.
+  int _dockOn = 0;
+
+  /// 이번 판에 등불길이 생길 만큼 모았는지. 결과 화면에서 씁니다.
+  bool get dockJustGrown => _lanternsAtStart < dockLightsAt && lanterns >= dockLightsAt;
+
+  /// 후일담이 와 있는지(아직 읽지 않음)와 읽었는지.
+  bool get newsPending => store.news == newsArrived;
+  bool get newsSeen => store.news >= newsRead;
+  void readNews() {
+    if (newsPending) store.news = newsRead;
+  }
+
+  /// 이번 판에 엄마와 아이의 밤배를 만나는지, 그 배의 가로 위치.
+  /// 편지를 읽은 다음 판에는 꼭 만나고, 그 뒤로는 네 판에 한 번쯤 만납니다.
+  bool nightBoat = false;
+  double nightBoatX = 0;
+
+  /// 뱃고동이 울리는 순간(별 창문 집이 배보다 150px 위에 왔을 때)의 거리(m).
+  static const _hornMeters = houseMeters - 150 / 45;
+
+  /// 밤배는 강물보다 1.5배 빠르게 내려오고, 뱃고동이 울릴 때 집 조금 위를 지납니다.
+  double get _nightBoatY => boatY - 210 + (dist - _hornMeters) * 45 * 1.5;
+
+  /// 밤배의 화면 위치. 이번 판에 만나지 않거나 화면 밖이면 null.
+  Offset? nightBoatPos() {
+    if (!nightBoat || W == 0) return null;
+    final y = _nightBoatY;
+    return y < -60 || y > H + 60 ? null : Offset(nightBoatX, y);
+  }
+
+  /// 밤배가 화면에 있는 동안 장애물과 등불이 겹치지 않게 비워 두는 구간(m).
+  (double, double) get _calmWater {
+    double at(double y) => _hornMeters + (y - boatY + 210) / 67.5; // 밤배가 화면 y에 오는 거리
+    // 앞뒤로 2m(90px)씩 더 비웁니다.
+    return (at(H + 60) - (H + 60 - boatY) / 45 - 2, at(-60) + (boatY + 60) / 45 + 2);
+  }
+
+  /// 지금 패턴을 내보내면 밤배와 겹치는지. 겹치면 지나간 뒤로 미룹니다.
+  bool _waitForNightBoat() {
+    if (!nightBoat) return false;
+    final (from, to) = _calmWater;
+    final m = dist + (boatY + 40) / 45;
+    if (m >= to || m + 250 / 45 <= from) return false;
+    untilNext = (to - m) * 45;
+    return true;
+  }
+
+  void _stepDock(double dt) {
+    if (phase.value != Phase.play) return;
+    if (dockOpening && _dockOn < dockPosts && dist >= dockPostMeters(_dockOn) - dockLightAhead) {
+      // 한 번에 하나씩, 음이 올라가며 켜집니다.
+      if (t > (_dockOn == 0 ? .35 : _dockLitAt[_dockOn - 1] + .17)) {
+        sfx.play('coin${_dockOn % 8}.wav', volume: .45);
+        _dockLitAt[_dockOn] = t;
+        _dockOn++;
+      }
+    }
+    if (nightBoat) {
+      if (store.news == newsRead && dist > _hornMeters) store.news = newsMet;
+      // 플레이어의 배가 가까이 오면 반대쪽으로 비켜 갑니다. 닿아도 아무 일이 없습니다.
+      final to = laneX(boatX < W * .54 ? .8 : .2);
+      nightBoatX += (to - nightBoatX).clamp(-150 * dt, 150 * dt).toDouble();
+    }
+  }
+
+  /// 등마다 켜진 때(초).
+  final _dockLitAt = List.filled(dockPosts, 0.0);
+
+  /// [i]번째 등의 밝기(0~1).
+  double dockGlow(int i) {
+    if (!dockLit) return 0;
+    if (!dockOpening) return 1;
+    return i < _dockOn ? math.min(1, (t - _dockLitAt[i]) / .5) : 0;
+  }
+
+  /// 출발 나루: 나무 나루터와 강둑을 따라 선 등대. 보통 판에서만 그립니다.
+  void drawDock(Canvas c) {
+    final p = phase.value;
+    if (lesson != null || practice != null || p == Phase.menu || p == Phase.over) return;
+    double y(double m) => boatY - (m - dist) * 45;
+    if (y(dockPostMeters(dockPosts - 1)) - 60 > H) return;
+    final jy = y(-.4);
+    if (jy < H + 40) drawJetty(c, bank, jy);
+    final img = _scene?.art.of(themes[ThemeId.moonlight.index], 'lantern');
+    for (var i = dockPosts - 1; i >= 0; i--) {
+      final py = y(dockPostMeters(i));
+      if (py < -10 || py > H + 60) continue;
+      final left = i.isEven;
+      drawDockPost(c, left ? bank - 7 : W - bank + 7, py, left ? 1 : -1, dockGlow(i), t, lantern: img);
+    }
+  }
+
+  void drawNightBoatIn(Canvas c) {
+    final p = nightBoatPos();
+    if (p != null && phase.value != Phase.menu && phase.value != Phase.over) {
+      drawNightBoat(c, p.dx, p.dy, t, horn: houseBlink);
+    }
   }
 
   // ---------- 튜토리얼(tutorial.dart) ----------
@@ -864,6 +972,17 @@ class RiverGame extends FlameGame {
             : sectionStartMeters(practiceOf);
     _enterSection(sectionIndexAt(dist), announce: false);
     if (practiceOf != null) _showBanner();
+    final sail = practiceOf == null && !asLesson;
+    _lanternsAtStart = lanterns;
+    dockLit = sail && lanterns >= dockLightsAt;
+    dockOpening = dockLit && store.dock < 1;
+    _dockOn = 0;
+    if (dockOpening) {
+      store.dock = 1;
+      _showBanner(title: '나루의 등불길', note: '모아 온 등불이 강가를 밝혀요');
+    }
+    nightBoat = sail && newsSeen && dist < _hornMeters - 12 && (store.news == newsRead || _fx.nextInt(4) == 0);
+    nightBoatX = laneX(.5);
     _acc = 0;
     phase.value = Phase.play;
     sfx.resumeAmbient();
@@ -944,12 +1063,12 @@ class RiverGame extends FlameGame {
     return one == null ? '돌다리에서 달과 토끼 중 골라 지나가세요' : '돌다리에서 $one 쪽으로 지나가 보세요';
   }
 
-  void _showBanner() {
-    final hint = _bannerHint;
+  void _showBanner({String? title, String? note}) {
+    final hint = title == null ? _bannerHint : note;
     bannerT = _bannerDur = hint == null ? 2.6 : 3.4;
     _banner = TextPainter(
       text: TextSpan(
-        text: section.name,
+        text: title ?? section.name,
         style: const TextStyle(
           fontFamily: 'Jua',
           fontSize: 30,
@@ -1128,9 +1247,10 @@ class RiverGame extends FlameGame {
     flow += v;
     if (ph == Phase.play && lesson == null) {
       untilNext -= v;
-      if (untilNext <= 0) spawnPattern(_pickPattern());
+      if (untilNext <= 0 && !_waitForNightBoat()) spawnPattern(_pickPattern());
     }
     _stepHouse(dt);
+    _stepDock(dt);
     _stepChime(dt, v);
     secK = math.min(1, secK + dt / 2.5);
     bannerT = math.max(0, bannerT - dt);
@@ -1531,6 +1651,8 @@ class RiverGame extends FlameGame {
       Future.delayed(const Duration(milliseconds: 300), () => sfx.play('best.wav'));
     }
     _addXp(s);
+    // 엽서까지 본 뒤에 한 판을 마치면 후일담이 옵니다. 답장과 엽서에 바로 이어지지 않게 한 판을 사이에 둡니다.
+    if (store.news == newsNone && replySeen(letters.length - 1) && lanterns >= dockLightsAt) store.news = newsArrived;
     phase.value = Phase.over;
   }
 
@@ -1713,7 +1835,9 @@ class RiverGame extends FlameGame {
     drawBanks(c, W, H, bank, flow, t, decorL, decorR, _mix(_fromSection.bank, section.bank),
         _mix(_fromSection.shore, section.shore));
     drawHouse(c);
+    drawDock(c);
     drawChime(c);
+    drawNightBoatIn(c);
     for (final f in flies) {
       final a = (.35 + .35 * math.sin(f.p * 3)).clamp(0, 1).toDouble();
       drawGlow(c, f.x, f.y, 7, a);

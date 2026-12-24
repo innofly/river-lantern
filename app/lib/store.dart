@@ -44,6 +44,14 @@ class Store {
   int get lanterns => _p.getInt('river-lantern-lanterns') ?? 0;
   set lanterns(int v) => _p.setInt('river-lantern-lanterns', v);
 
+  /// 불을 켜 본 나루의 단계(0 없음, 1 등불길). 단계가 오른 뒤 첫 판에만 켜지는 장면을 보여 줍니다.
+  int get dock => _p.getInt('river-lantern-dock') ?? 0;
+  set dock(int v) => _p.setInt('river-lantern-dock', v);
+
+  /// 후일담 편지의 상태(dock.dart의 newsNone, newsArrived, newsRead, newsMet).
+  int get news => _p.getInt('river-lantern-news') ?? 0;
+  set news(int v) => _p.setInt('river-lantern-news', v);
+
   /// 첫 실행 튜토리얼을 마쳤거나 건너뛰었는지.
   bool get tutorialDone => _p.getBool('river-lantern-tutorial') ?? false;
   set tutorialDone(bool v) => _p.setBool('river-lantern-tutorial', v);

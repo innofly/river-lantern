@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'art.dart';
+import 'dock.dart';
 import 'game.dart';
 import 'launch.dart';
 import 'letters.dart';
@@ -102,7 +103,12 @@ class _GameScreenState extends State<GameScreen> {
     return i;
   }
 
-  void _openPaper() => _paper.value = (letter: _shownLetter, reply: game.pendingReply != null, card: false);
+  /// 메뉴의 편지 칩. 읽지 않은 후일담이 있으면 그것부터 펼칩니다.
+  void _openPaper() => game.newsPending ? _openNews() : _openLetter();
+
+  void _openNews() => _paper.value = (letter: 0, reply: false, card: false, news: true);
+
+  void _openLetter() => _paper.value = (letter: _shownLetter, reply: game.pendingReply != null, card: false, news: false);
 
   @override
   void initState() {
@@ -123,15 +129,17 @@ class _GameScreenState extends State<GameScreen> {
   void _start() {
     sfx.init();
     if (game.pendingReply case final i?) {
-      _paper.value = (letter: i, reply: true, card: false);
+      _paper.value = (letter: i, reply: true, card: false, news: false);
       return;
     }
+    if (game.newsPending) return _openNews();
     _paper.value = null;
     game.start();
   }
 
   void _closePaper() {
     if (_paper.value?.reply ?? false) game.readReply();
+    if (_paper.value?.news ?? false) game.readNews();
     _paper.value = null;
   }
 
@@ -144,7 +152,13 @@ class _GameScreenState extends State<GameScreen> {
     _start();
   }
 
-  void _openCard() => _paper.value = (letter: letters.length - 1, reply: false, card: true);
+  /// 후일담을 읽고 출발합니다.
+  void _departAfterNews() {
+    game.readNews();
+    _start();
+  }
+
+  void _openCard() => _paper.value = (letter: letters.length - 1, reply: false, card: true, news: false);
 
   /// 편지의 구간부터 짧게 연습합니다.
   void _startPractice() {
@@ -513,7 +527,9 @@ class _GameScreenState extends State<GameScreen> {
         if (game.lessonWaiting) return const SizedBox.shrink();
         final p = game.phase.value;
         final paper = _paper.value;
-        final card = paper != null ? (paper.card ? _postcard() : _paperCard(paper)) : switch (p) {
+        final card = paper != null
+            ? (paper.news ? _newsPaper() : paper.card ? _postcard() : _paperCard(paper))
+            : switch (p) {
           Phase.menu => _menuCard(),
           Phase.pause => _card([
               Text('잠시 멈춤', style: jua(44, cream), textAlign: TextAlign.center),
@@ -672,6 +688,19 @@ class _GameScreenState extends State<GameScreen> {
       const SizedBox(height: 2),
       Text('지금까지 모은 등불 ${withCommas(game.lanterns)}개',
           style: const TextStyle(fontSize: 14, color: muted), textAlign: TextAlign.center),
+      if (game.lanterns < dockLightsAt) ...[
+        const SizedBox(height: 2),
+        const Text('$dockLightsAt개가 되면 나루에 등불길이 생겨요',
+            style: TextStyle(fontSize: 14, color: soft), textAlign: TextAlign.center),
+      ],
+      if (game.dockJustGrown) ...[
+        const SizedBox(height: 12),
+        const _NewsRow(icon: _LanternIcon(), title: '나루에 등불길이 생겼어요', sub: '다음 출발 때 불이 켜져요'),
+      ],
+      if (game.newsPending) ...[
+        const SizedBox(height: 12),
+        const _NewsRow(icon: _NightBoatIcon(), title: '안부 편지가 왔어요', sub: '다음 출발 때 펼쳐져요'),
+      ],
       if (game.runLetter ?? (game.runLamps ? 2 : null) case final i?) ...[
         const SizedBox(height: 12),
         _LetterResult(game: game, letter: i),
@@ -1239,7 +1268,8 @@ class _RewardPanel extends StatelessWidget {
 
 /// 펼친 편지: letters 안 순서와, 답장인지.
 /// card면 세 편을 잇는 엽서입니다.
-typedef _Paper = ({int letter, bool reply, bool card});
+/// [news]는 후일담 편지입니다. 이때 [letter]는 쓰지 않습니다.
+typedef _Paper = ({int letter, bool reply, bool card, bool news});
 
 /// 편지 진행 표시 그림: 첫 편지는 꼭짓점이 켜지는 별, 두 번째 편지는 하나씩 켜지는 방울 세 개,
 /// 세 번째 편지는 달과 토끼 등([lamps]에 있는 것만 켜짐).
@@ -1331,6 +1361,10 @@ extension on _GameScreenState {
           ])
         else ...[
           _postcardRow(l),
+          if (game.newsSeen) ...[
+            const SizedBox(height: 10),
+            _newsRow(),
+          ],
           const SizedBox(height: 10),
           _lampChoice(),
         ],
@@ -1374,6 +1408,14 @@ extension on _GameScreenState {
             style: TextStyle(fontSize: 13, color: paperImg == null ? paperSoft : soft), textAlign: TextAlign.center),
       ],
     ]);
+    return _sheet(letter, go);
+  }
+}
+
+extension on _GameScreenState {
+  /// 편지지 위에 [letter]를 얹고 아래에 버튼을 둡니다.
+  Widget _sheet(Widget letter, Widget go) {
+    final paperImg = art?.of(themes[ThemeId.moonlight.index], 'letter_paper');
     Widget fold(Color color) => TextButton(
           onPressed: _closePaper,
           style: TextButton.styleFrom(foregroundColor: color, minimumSize: const Size.fromHeight(44)),
@@ -1411,9 +1453,54 @@ extension on _GameScreenState {
       ]),
     );
   }
-}
 
-extension on _GameScreenState {
+  /// 후일담 편지. 이미 읽은 뒤에는 세 번째 편지 안에서 다시 펼칩니다.
+  Widget _newsPaper() {
+    const n = nightBoatStory;
+    final star = art?.of(themes[ThemeId.moonlight.index], 'star');
+    return _sheet(
+      Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (star != null)
+          Center(child: RawImage(image: star, width: 34, height: 34, filterQuality: FilterQuality.medium)),
+        const SizedBox(height: 4),
+        const Text('안부 편지', style: TextStyle(fontSize: 13, color: paperSoft), textAlign: TextAlign.center),
+        const SizedBox(height: 2),
+        Text(n.title, style: jua(26, paperInk), textAlign: TextAlign.center),
+        const SizedBox(height: 14),
+        Text(keepAll(n.body),
+            semanticsLabel: n.body, style: const TextStyle(fontSize: 16, height: 1.65, color: paperInk)),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Text('— ${n.from}', style: const TextStyle(fontSize: 14, color: paperSoft)),
+        ),
+      ]),
+      _GoButton(game.newsPending ? n.go : '출발하기', _departAfterNews, autofocus: true),
+    );
+  }
+
+  /// 읽은 후일담을 다시 펼치는 줄.
+  Widget _newsRow() => Semantics(
+        button: true,
+        label: '안부 편지. ${nightBoatStory.title}. 다시 읽기',
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: _openNews,
+          child: Row(children: [
+            const CustomPaint(size: Size(60, 42), painter: _NightBoatIcon()),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(nightBoatStory.title, style: jua(18, paperInk)),
+                const SizedBox(height: 2),
+                const Text('안부 편지 다시 읽기', style: TextStyle(fontSize: 13, color: paperSoft)),
+              ]),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: paperSoft),
+          ]),
+        ),
+      );
+
   /// 답장과 함께 온 선물 이름과 설명.
   Widget _gift(LetterSpec l) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('선물 · ${l.reward}', style: jua(18, paperInk)),
@@ -1756,8 +1843,11 @@ class _LetterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = letters[letter];
     final n = game.progressOf(letter).value;
-    final pending = game.pendingReply == letter;
-    final (title, sub) = pending
+    final news = game.newsPending;
+    final pending = news || game.pendingReply == letter;
+    final (title, sub) = news
+        ? ('안부 편지가 왔어요', '${nightBoatStory.title} · 펼쳐 보세요')
+        : pending
         ? ('답장이 왔어요', '${l.title} · 펼쳐 보세요')
         : game.isDone(letter)
             ? (l.title, letter == 2 && game.lampLeft ? '완성 · 반대쪽 그림이 하나 남았어요' : '완성 · ${l.doneNote}')
@@ -1775,7 +1865,10 @@ class _LetterChip extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
             child: Row(children: [
-              CustomPaint(
+              if (news)
+                const CustomPaint(size: Size(44, 32), painter: _NightBoatIcon())
+              else
+                CustomPaint(
                   size: Size(progressWidth(letter, letter == 0 ? 30 : 28), 30),
                   painter: letterProgress(letter, n.toDouble(), onPaper: true, lamps: game.lamps.value)),
               const SizedBox(width: 10),
@@ -1800,6 +1893,62 @@ class _LetterChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 편지지와 메뉴에 쓰는 작은 밤배 그림.
+class _NightBoatIcon extends CustomPainter {
+  const _NightBoatIcon();
+
+  @override
+  void paint(Canvas c, Size s) {
+    c.save();
+    c.clipRRect(RRect.fromRectAndRadius(Offset.zero & s, const Radius.circular(6)));
+    c.drawRect(Offset.zero & s, Paint()..color = const Color(0xFF16304A));
+    c.translate(s.width / 2, s.height * .74);
+    c.scale(s.width / 88);
+    drawNightBoat(c, 0, 0, 0);
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(_NightBoatIcon old) => false;
+}
+
+/// 결과 화면의 소식 한 줄(나루가 자람, 안부 편지).
+class _NewsRow extends StatelessWidget {
+  const _NewsRow({required this.icon, required this.title, required this.sub});
+  final CustomPainter icon;
+  final String title, sub;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: '$title. $sub',
+        excludeSemantics: true,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
+          decoration: BoxDecoration(color: const Color(0x1AFFE6A0), borderRadius: BorderRadius.circular(12)),
+          child: Row(children: [
+            SizedBox(
+              width: 58,
+              height: 46,
+              child: Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: CustomPaint(size: icon is _LanternIcon ? const Size(40, 40) : const Size(58, 42), painter: icon),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: jua(18, cream)),
+                const SizedBox(height: 2),
+                Text(sub, style: const TextStyle(fontSize: 13, color: muted)),
+              ]),
+            ),
+          ]),
+        ),
+      );
 }
 
 /// 게임 오버 화면의 편지 줄: 남은 수, 또는 이번 판에 편지를 완성했다는 소식.
