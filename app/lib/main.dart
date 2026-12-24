@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'art.dart';
 import 'game.dart';
+import 'launch.dart';
 import 'letters.dart';
 import 'level.dart' show sectionStarts, sections;
 import 'paint.dart';
@@ -28,11 +29,18 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // 세로 화면 고정. 가로로 돌리면 앞을 내다볼 거리가 너무 짧아집니다.
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  // 저장 기록과 그림을 함께 읽습니다. 그림을 못 읽으면 예전처럼 코드로 그린 화면으로 시작합니다.
+  // 준비 화면 그림을 먼저 읽어, 시스템 시작 화면이 사라지는 순간 바로 이어지게 합니다. 못 읽으면 남색만 보입니다.
+  final launch = await LaunchArt.load().then<LaunchArt?>((a) => a, onError: (_) => null);
+  runApp(LaunchGate(art: launch, load: prepareApp));
+}
+
+/// 저장 기록과 그림을 읽어 게임 화면을 만듭니다.
+Future<Widget> prepareApp() async {
+  // 그림을 못 읽으면 예전처럼 코드로 그린 화면으로 시작합니다.
   final (store, art) = await (Store.open(), Art.load().then<Art?>((a) => a, onError: (_) => null)).wait;
   // 지금 레벨의 배 그림도 먼저 읽어 둡니다. 실패해도 기본 배로 플레이할 수 있습니다.
   await art?.boats(tierForLevel(levelForXp(effectiveXp(store.xp)))).catchError((_) {});
-  runApp(RiverApp(store: store, art: art));
+  return RiverApp(store: store, art: art);
 }
 
 class RiverApp extends StatelessWidget {

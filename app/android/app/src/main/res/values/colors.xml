@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 시작 화면과 아이콘 배경의 남색. tool/prepare_launch.py의 NAVY와 같은 값입니다. -->
+    <color name="launch_navy">#02122A</color>
+</resources>

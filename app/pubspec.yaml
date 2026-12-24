@@ -63,6 +63,8 @@ flutter:
 
   assets:
     - assets/audio/
+    # 준비 화면: tool/prepare_launch.py가 art/river_lantern_launch의 원본으로 만듭니다.
+    - assets/images/launch/
     # 그림: tool/prepare_art.py가 art/river_lantern의 원본으로 만듭니다.
     - assets/images/river_lantern/moonlight/
     - assets/images/river_lantern/hanji/

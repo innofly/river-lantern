@@ -1,11 +1,11 @@
 {
-    "name": "river_lantern",
-    "short_name": "river_lantern",
+    "name": "강물 등불",
+    "short_name": "강물 등불",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#02122A",
+    "theme_color": "#02122A",
+    "description": "밤 강을 따라 종이배를 띄우고 등불을 모으는 게임",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

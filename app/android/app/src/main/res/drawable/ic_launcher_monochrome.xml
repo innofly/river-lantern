@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 안드로이드 13 이상의 '테마 아이콘'에 쓰는 단색 그림. 색은 시스템이 입힙니다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group>
+        <clip-path android:pathData="M16.20,13.18 L91.80,13.18 L91.80,50.98 L58.86,57.67 L54.11,54.65 L49.14,57.67 L16.20,50.98Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M53.68,30.24 A16.74,15.23 0 0,1 53.68,60.70 A12.31,15.23 0 0,0 53.68,30.24Z M53.68,30.24 A10.58,15.23 0 0,1 53.68,60.70 A6.05,15.23 0 0,0 53.68,30.24Z M53.68,30.24 A4.32,15.23 0 0,1 53.68,60.70 A4.32,15.23 0 0,1 53.68,30.24Z M53.68,30.24 A6.05,15.23 0 0,0 53.68,60.70 A10.58,15.23 0 0,1 53.68,30.24Z M53.68,30.24 A12.31,15.23 0 0,0 53.68,60.70 A16.74,15.23 0 0,1 53.68,30.24Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M44.50,25.27 L62.86,25.27 L62.86,30.46 L44.50,30.46Z" />
+    </group>
+    <path android:fillColor="#FFFFFF" android:pathData="M23.22,53.46 L48.60,59.29 L53.35,57.24 L53.35,70.42 L34.02,70.42Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M84.78,53.46 L59.40,59.29 L54.86,57.24 L54.86,70.42 L73.12,70.42Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M37.80,74.30 L53.68,73.33 L69.55,74.30 L53.68,75.28Z M42.98,78.62 L53.68,77.65 L64.37,78.62 L53.68,79.60Z" />
+</vector>
