@@ -115,7 +115,8 @@ for name, d in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}.i
     r = np.hypot(x - size / 2, y - size / 2) / (size / 3)
     a = np.asarray(pic.getchannel('A')) * (1 - smooth((r - .84) / .14))
     pic.putalpha(Image.fromarray(a.astype('uint8')))
-    save(on_navy(pic), RES / f'drawable-{name}' / 'launch_icon.webp', quality=92, method=6)
+    # 바깥은 투명하게 두어 뒤의 남색이 그대로 보이게 합니다(색이 조금이라도 다르면 네모가 비칩니다).
+    save(pic, RES / f'drawable-{name}' / 'launch_icon.webp', quality=92, method=6)
 
 # ---------- 웹 ----------
 save(rounded(32, .2), APP / 'web' / 'favicon.png')
