@@ -147,6 +147,7 @@ class Scene {
     g.drawPickups(c);
     g.drawLeaf(c);
     _boat(c, g, to, from, fade ? k : 1);
+    g.drawLeaf(c, front: true);
     g.drawStones(c);
     for (final d in g.decks) {
       g.drawBridgeLamp(c, d, drawBridgeFront(c, art, themes[d.look], d, span, g.boatY));
@@ -397,7 +398,8 @@ class Scene {
     }
     // 물결: 빠를수록, 옆으로 움직일수록 길고 진해집니다. 물살에 맞춰 폭이 살짝 출렁입니다.
     final ripple = math.sin(g.t * 5.2);
-    for (final (t, alpha) in sets) {
+    // 연잎 그릇에 담긴 동안에는 배가 물에 닿지 않아 그리지 않습니다.
+    for (final (t, alpha) in g.leaf ? const <(RiverTheme, double)>[] : sets) {
       final img = art.boat(t, tier, 'wake')!;
       final w = 70 * (1 + .12 * fast + .08 * moving + .025 * ripple);
       final h = 70 * _aspect(img) * (1 + .3 * fast + .15 * moving);
@@ -423,7 +425,7 @@ class Scene {
     final wake = art.common('fx/wake');
     final moving = (g.boatTx - g.boatX).abs().clamp(0.0, 60.0) / 60;
     final fast = (g.speed / 470).clamp(0.0, 1.0);
-    _sprite(c, wake, x, y + 18, 62 + 14 * fast, a: a * (.25 + .35 * fast + .2 * moving), rot: tilt * .5);
+    if (!g.leaf) _sprite(c, wake, x, y + 18, 62 + 14 * fast, a: a * (.25 + .35 * fast + .2 * moving), rot: tilt * .5);
     // 촛불이 물에 비치는 따뜻한 빛. 촛불처럼 불규칙하게 깜빡입니다.
     final flick = .5 + .22 * math.sin(g.t * 11) + .1 * math.sin(g.t * 23 + 1);
     _sprite(c, art.common('fx/glow'), x - 18 * math.cos(tilt), y - 14, 34, a: a * flick, blend: BlendMode.plus);

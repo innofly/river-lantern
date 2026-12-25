@@ -1692,7 +1692,7 @@ class RiverGame extends FlameGame {
   /// 강에 떠 있는 것. 처음 보는 것에는 이름도 함께 보여 줍니다.
   void drawPickups(Canvas c) {
     for (final k in pickups) {
-      drawPickup(c, k, t);
+      drawPickup(c, _scene?.art, k, t);
       final name = labelFor(k.kind);
       if (name == null) continue;
       final tp = _labels[k.kind] ??= TextPainter(
@@ -1714,15 +1714,22 @@ class RiverGame extends FlameGame {
 
   void drawStones(Canvas c) {
     for (final s in stones) {
-      drawSkipStone(c, s);
+      drawSkipStone(c, _scene?.art, s);
     }
   }
 
-  /// 배를 받치고 있는 연잎. 배보다 먼저 그립니다.
-  void drawLeaf(Canvas c) {
+  /// 배를 감싸는 연잎 그릇. 배보다 먼저 한 번, 배를 그린 다음 앞쪽([front])을 한 번 그립니다.
+  void drawLeaf(Canvas c, {bool front = false}) {
     if (!leaf || phase.value == Phase.crash) return;
     final grow = Curves.easeOutBack.transform((leafT / .35).clamp(0, 1).toDouble());
-    drawLotusLeaf(c, boatX, boatY + 8, 42 * grow, 1, t);
+    final art = _scene?.art;
+    if (art != null) {
+      // 배와 함께 오르내리고 기울어, 배가 그릇 안에서 따로 놀지 않습니다.
+      final (x, y, tilt, _) = boatPose();
+      drawLeafCup(c, art, x, y + 5, 42 * grow, front: front, rot: tilt * .6);
+    } else if (!front) {
+      drawLotusLeaf(c, boatX, boatY + 8, 42 * grow, 1, t);
+    }
   }
 
   /// 기둥에 닿으면 그 기둥의 다리에는 등이 걸리지 않습니다(무적 시간에 스쳐도 마찬가지).

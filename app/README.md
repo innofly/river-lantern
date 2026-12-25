@@ -51,7 +51,8 @@ iOS 빌드는 Mac과 Xcode가 필요합니다.
 | `tool/make_music.py` | 구간별 배경음악 세 곡과 강물 소리를 합성하는 스크립트(numpy, ffmpeg 필요) |
 | `test/robust_test.dart` | 전체 점검에서 찾은 문제가 다시 생기지 않는지: 기록이 저장되는 시점, 멈춘 화면, 작은 화면과 하단 버튼 줄, 앱을 내렸다 돌아올 때의 소리, 저장 기록을 읽지 못할 때 |
 | `lib/items.dart` | 물수제비 돌과 연잎의 모양, 나오는 간격과 크기 값(규칙은 `lib/game.dart`) |
-| `test/items_test.dart` | 물수제비 돌과 연잎의 규칙, 나오는 때 확인 |
+| `tool/make_items.py` | 종이로 접은 돌과 오목한 연잎 그릇(뒤쪽, 앞쪽) 그림을 만드는 스크립트 |
+| `test/items_test.dart` | 물수제비 돌과 연잎의 규칙, 나오는 때, 그림(돌 색, 연잎이 배를 감싸는지) 확인 |
 | `lib/whirl.dart` | 소용돌이 그림: 도는 물살, 구멍, 가운데로 휘말려 드는 꽃잎(가을에는 단풍잎) |
 | `tool/make_whirl.py` | 소용돌이의 물살, 구멍, 꽃잎 그림을 만드는 스크립트. 단풍잎은 원본 그림에서 오림 |
 | `test/whirl_test.dart` | 꽃잎이 한 방향으로 돌며 빨려 드는지, 소용돌이의 크기와 납작함, 도는지 확인 |
@@ -264,7 +265,7 @@ iOS 빌드는 Mac과 Xcode가 필요합니다.
 
 - **움직임:** 등불 빛은 숨 쉬듯 커졌다 작아지고 물에 비친 빛이 일렁입니다. 배는 움직이는 방향으로 기울고 속도에 따라 물살 자국이 길어지며 촛불이 깜빡입니다. 버드나무와 단풍은 바람에 흔들립니다.
 - **판정은 그대로입니다.** 그림 크기는 판정 크기에 맞춰 그릴 뿐이고 충돌 판정, 난이도, 패턴, 점수, 저장 데이터는 바뀌지 않았습니다.
-- **원본과 앱용 그림:** 원본 PNG는 저장소 루트의 `art/river_lantern/`(테마 그림, 약 19MB)과 `art/river_lantern_boats/`(레벨별 배, 약 26MB), `art/river_lantern_moon_post/`(첫 편지, 약 9MB)에 두고, 앱에는 `python3 tool/prepare_art.py`로 만든 WebP 136개와 `python3 tool/make_whirl.py`로 만든 소용돌이 그림 7개, `python3 tool/make_bridge.py`로 만든 다리 그림 6개만 들어갑니다(모두 약 3MB). 원본을 바꾸면 이 스크립트를 다시 실행합니다.
+- **원본과 앱용 그림:** 원본 PNG는 저장소 루트의 `art/river_lantern/`(테마 그림, 약 19MB)과 `art/river_lantern_boats/`(레벨별 배, 약 26MB), `art/river_lantern_moon_post/`(첫 편지, 약 9MB)에 두고, 앱에는 `python3 tool/prepare_art.py`로 만든 WebP 136개와 `python3 tool/make_whirl.py`로 만든 소용돌이 그림 7개, `python3 tool/make_bridge.py`로 만든 다리 그림 6개, `python3 tool/make_items.py`로 만든 돌과 연잎 그림 3개만 들어갑니다(모두 약 3MB). 원본을 바꾸면 이 스크립트를 다시 실행합니다.
 - **성능:** 그림은 시작 전에 모두 풀어 메모리에 둡니다(테마 그림 약 40MB, 배는 한 단계에 약 1MB씩. 새 그림을 넣을 때는 `test/art_test.dart`의 한도를 넘지 않게 크기를 맞춤). 플레이 중에는 파일을 읽지 않고, 같은 그림을 여러 번 그리는 빛·잔물결·반딧불은 한 번의 그리기 호출(`drawAtlas`)로 묶습니다.
 - **그림을 읽지 못하면:** 예전 코드 그림으로 그대로 플레이할 수 있습니다.
 - **글자:** 제목과 숫자는 그림 글자 대신 Jua 폰트로 씁니다. 크기 조절과 접근성(화면 읽기) 때문입니다.

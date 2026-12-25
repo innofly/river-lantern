@@ -1,11 +1,16 @@
 // 물수제비 돌과 연잎.
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:river_lantern/art.dart';
 import 'package:river_lantern/game.dart';
 import 'package:river_lantern/items.dart';
 import 'package:river_lantern/level.dart';
 import 'package:river_lantern/sound.dart';
 import 'package:river_lantern/store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'widget_test.dart' show frames, makeGame, quietGame;
 
@@ -287,5 +292,76 @@ void main() {
     for (final n in ['skip.wav', 'splash.wav', 'leaf.wav']) {
       expect(Sfx.files, contains(n));
     }
+  });
+
+  group('그림', () {
+    late Art art;
+
+    /// 세 구간의 빈 강에 [set]으로 물건을 놓고 그린 뒤, 한 점의 색(r, g, b)을 읽는 함수를 돌려줍니다.
+    Future<void> eachTheme(WidgetTester t, void Function(RiverGame) set,
+        void Function(RiverGame, (int, int, int) Function(double, double)) check) async {
+      art = (await t.runAsync(Art.load))!;
+      await t.runAsync(() => art.boats(1));
+      for (final m in [30.0, 340.0, 700.0]) {
+        SharedPreferences.setMockInitialValues({'river-lantern-tutorial': true, 'river-lantern-xp': 1500});
+        final g = RiverGame(await Store.open(), Sfx(muted: true), art: art, seed: 4)..onGameResize(Vector2(390, 660));
+        g.start();
+        g.untilNext = 1e9;
+        g.dist = m;
+        frames(g, 200);
+        g.flies = [];
+        g.streaks = [];
+        set(g);
+        final rec = ui.PictureRecorder();
+        g.render(ui.Canvas(rec));
+        final ByteData d = (await t.runAsync(() async => (await (await rec.endRecording().toImage(390, 660)).toByteData())!))!;
+        check(g, (x, y) {
+          final i = (y.round() * 390 + x.round()) * 4;
+          return (d.getUint8(i), d.getUint8(i + 1), d.getUint8(i + 2));
+        });
+      }
+    }
+
+    testWidgets('물수제비 돌은 종이배처럼 밝고 따뜻한 색이라 바위와 구별된다', (t) async {
+      await eachTheme(t, (g) => g.pickups = [Pickup(PickupKind.stone, 120, 200)], (g, at) {
+        for (final (dx, dy) in [(0, 0), (-6, -2), (6, 1)]) {
+          final (r, _, b) = at(120.0 + dx, 200.0 + dy);
+          expect(r, greaterThan(150));
+          expect(r - b, greaterThan(15), reason: '$dx, $dy');
+        }
+      });
+    });
+
+    testWidgets('연잎 그릇의 앞쪽이 배 밑을 감싸고, 돛과 배 몸통은 보인다', (t) async {
+      await eachTheme(t, (g) {
+        g.leaf = true;
+        g.leafT = 5;
+      }, (g, at) {
+        // 배 밑은 y + 12까지 그려집니다. 그 바로 위까지 잎이 덮습니다.
+        for (final (dx, dy) in [(0.0, 10.0), (-4.0, 14.0), (4.0, 14.0), (0.0, 20.0)]) {
+          final (r, gr, b) = at(g.boatX + dx, g.boatY + dy);
+          expect((gr > r, gr > b, r < 150), (true, true, true), reason: '앞쪽 잎 $dx, $dy');
+        }
+        for (final (dx, dy) in [(4.0, -20.0), (-8.0, 3.0), (8.0, 3.0)]) {
+          expect(at(g.boatX + dx, g.boatY + dy).$1, greaterThan(150), reason: '배 $dx, $dy');
+        }
+      });
+    });
+
+    testWidgets('연잎을 두르면 배의 물살이 잎 위에 겹치지 않는다', (t) async {
+      await eachTheme(t, (g) {
+        g.leaf = true;
+        g.leafT = 5;
+      }, (g, at) {
+        // 물살은 밝은 크림색이라 파랑이 많고, 잎과 금빛 잎맥은 파랑이 적습니다.
+        var cream = 0;
+        for (var dx = -24.0; dx <= 24; dx += 1) {
+          for (var dy = 14.0; dy <= 22; dy += 1) {
+            if (at(g.boatX + dx, g.boatY + dy).$3 > 125) cream++;
+          }
+        }
+        expect(cream, lessThan(5));
+      });
+    });
   });
 }

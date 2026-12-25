@@ -121,6 +121,7 @@ const themedImages = [
 /// 세 테마가 함께 쓰는 그림.
 const commonImages = [
   'fx/glow', 'fx/reflection', 'fx/wake', 'fx/ripple', 'fx/foam', 'fx/firefly', 'fx/whirl_hole', 'fx/pier_foam',
+  'fx/pebble', 'fx/leaf_back', 'fx/leaf_front',
   'ui/life_on', 'ui/life_off', 'ui/timer_fill', 'ui/timer_track',
   'ui/sound_on', 'ui/sound_off', 'ui/pause', 'ui/resume',
 ];
