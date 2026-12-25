@@ -336,7 +336,8 @@ void drawWhirl(Canvas c, double x, double y, double t) {
 }
 
 /// 다리 기둥: 물 위로 보이는 돌기둥과 물살.
-void drawPillar(Canvas c, double x, double y, double w, double h, double t, {Color stone = const Color(0xFF6B6974)}) {
+void drawPillar(Canvas c, double x, double y, double w, double h, double t) {
+  const stone = Color(0xFF6B6974);
   c.drawRect(Rect.fromLTWH(x + 4, y + 6, w, h), Paint()..color = rgba(0, 0, 0, .3));
   c.drawRect(Rect.fromLTWH(x, y, w, h), Paint()..color = Color.lerp(stone, const Color(0xFF000000), .26)!);
   c.drawRect(Rect.fromLTWH(x, y, w * .45, h), Paint()..color = stone);

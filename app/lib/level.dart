@@ -89,9 +89,10 @@ const patterns = <Pattern>[
   Pattern('소용돌이와 통나무', 1, 1, 120, [Item.whirl(.28, 0), Item.log(.75, 120, .35)]),
 
   // ---- 가을 축제부터 ----
-  Pattern('돌다리', 2, 2, 60, [
-    Item.deck(0), Item.pillar(.08, 0), Item.pillar(.5, 0), Item.pillar(.92, 0),
-    Item.lantern(.29, 15), Item.lantern(.71, 15),
+  // 등불은 다리에 가리지 않도록 상판 아래(기둥 사이)에 둡니다.
+  Pattern('돌다리', 2, 2, 86, [
+    Item.lantern(.29, 0), Item.lantern(.71, 0),
+    Item.deck(26), Item.pillar(.08, 26), Item.pillar(.5, 26), Item.pillar(.92, 26),
   ]),
   Pattern('움직이는 통나무', 2, 2, 160, [Item.log(.3, 0, .4, 50), Item.lantern(.5, 75), Item.log(.7, 150, .4, -50)]),
   Pattern('소용돌이 둘', 2, 1, 180, [Item.whirl(.25, 0), Item.lantern(.5, 85), Item.whirl(.75, 170)]),

@@ -11,9 +11,10 @@ import 'dart:ui';
 import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle;
 
 import 'art.dart';
+import 'bridge.dart';
 import 'game.dart';
 import 'letters.dart' show decoBell, decoRabbit, decoStar;
-import 'paint.dart' show drawBoatBell, drawDeck, drawPillar, drawSailRabbit, drawSailStar;
+import 'paint.dart' show drawBoatBell, drawSailRabbit, drawSailStar;
 import 'theme.dart';
 import 'whirl.dart';
 
@@ -124,6 +125,10 @@ class Scene {
       final th = themes[o.look];
       drawWhirlArt(c, art.of(th, 'whirl'), art.common('fx/whirl_hole'), art.of(th, 'whirl_petal'), o.x, o.y, g.t);
     }
+    final span = BridgeSpan(g.W, g.bank);
+    for (final d in g.decks) {
+      drawBridgeBack(c, art, themes[d.look], d, span, g.t);
+    }
     g.drawGates(c);
     for (final o in g.obs) {
       final th = themes[o.look];
@@ -133,9 +138,8 @@ class Scene {
         case Kind.log:
           _log(c, art.of(th, 'log'), o);
         case Kind.pillar:
-          drawPillar(c, o.x, o.y, o.w, o.h, g.t, stone: th.stone);
         case Kind.whirl:
-          break;
+          break; // 기둥은 다리와 함께(drawBridgeBack), 소용돌이는 위에서 그렸습니다.
       }
     }
     _lanterns(c, g);
@@ -145,7 +149,7 @@ class Scene {
     _boat(c, g, to, from, fade ? k : 1);
     g.drawStones(c);
     for (final d in g.decks) {
-      _deck(c, g, d);
+      g.drawBridgeLamp(c, d, drawBridgeFront(c, art, themes[d.look], d, span));
     }
     _fireflies(c, g);
   }
@@ -435,21 +439,6 @@ class Scene {
     if (g.deco.value == decoStar) drawSailStar(c, x, y + 4, tilt, a, img: _star);
     if (g.deco.value == decoBell) drawBoatBell(c, x, y + 4, tilt, a, g.bellAng);
     if (g.deco.value == decoRabbit) drawSailRabbit(c, x, y + 4, tilt, a);
-  }
-
-  void _deck(Canvas c, RiverGame g, Deck d) {
-    final th = themes[d.look];
-    if (th.id == ThemeId.festival) {
-      // 가을 축제: 붉은 나무다리 그림. 강폭보다 조금 넓게 걸칩니다.
-      final img = art.of(th, 'bridge');
-      final w = g.W - 2 * g.bank + 40;
-      _sprite(c, img, g.W / 2, d.y + d.h / 2, w);
-      // 아치 한가운데의 아래쪽(그림 높이의 약 60%)에 등을 겁니다.
-      g.drawBridgeLamp(c, d, Offset(g.W / 2, d.y + d.h / 2 + w * _aspect(img) * .1));
-      return;
-    }
-    drawDeck(c, g.W, d.y, d.h, g.t);
-    g.drawBridgeLamp(c, d, Offset(g.W / 2, d.y + d.h - 2));
   }
 
   void _fireflies(Canvas c, RiverGame g) {

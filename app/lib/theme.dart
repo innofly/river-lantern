@@ -37,7 +37,6 @@ class RiverTheme {
     required this.insetL,
     required this.insetR,
     required this.props,
-    required this.stone,
     this.extras = const [],
   });
 
@@ -56,10 +55,7 @@ class RiverTheme {
 
   final List<PropSpec> props;
 
-  /// 다리 기둥과 상판 돌 색(밝은 면).
-  final Color stone;
-
-  /// 테마에만 있는 그림(달빛 반사와 편지 그림, 종이 물결, 붉은 다리).
+  /// 테마에만 있는 그림(달빛 반사와 편지 그림, 종이 물결, 다리).
   final List<String> extras;
 }
 
@@ -73,13 +69,12 @@ const themes = <RiverTheme>[
     glint: Color(0xFFBFD8EE),
     insetL: 29,
     insetR: 32,
-    stone: Color(0xFF6B7684),
     props: [
       PropSpec('willow', width: 104, over: 30, weight: 2, sway: .035, hang: true),
       PropSpec('reeds', width: 54, over: 10, weight: 3, sway: .05),
       PropSpec('lotus', width: 58, over: 26, weight: 2),
     ],
-    extras: ['moon_reflection', ...letterImages],
+    extras: ['moon_reflection', ...stoneBridgeImages, ...letterImages],
   ),
   RiverTheme(
     id: ThemeId.hanji,
@@ -87,13 +82,12 @@ const themes = <RiverTheme>[
     glint: Color(0xFF9FD8C8),
     insetL: 49,
     insetR: 63,
-    stone: Color(0xFF5F7A78),
     props: [
       PropSpec('lily_pads', width: 56, over: 28, weight: 3),
       PropSpec('lotus_coral', width: 40, over: 22, weight: 2),
       PropSpec('lotus_peach', width: 40, over: 22, weight: 2),
     ],
-    extras: ['paper_ripple'],
+    extras: ['paper_ripple', ...stoneBridgeImages],
   ),
   RiverTheme(
     id: ThemeId.festival,
@@ -101,19 +95,21 @@ const themes = <RiverTheme>[
     glint: Color(0xFFB9A8F0),
     insetL: 52,
     insetR: 75,
-    stone: Color(0xFF8A3A2E),
     props: [
       PropSpec('hanok', width: 92, over: 8, weight: 2),
       PropSpec('maple', width: 80, over: 24, weight: 3, sway: .03, hang: true),
       PropSpec('persimmon', width: 70, over: 18, weight: 2, sway: .03, hang: true),
       PropSpec('stone_lamp', width: 30, over: 2, weight: 2),
     ],
-    extras: ['bridge'],
+    extras: ['bridge', 'pier'],
   ),
 ];
 
 /// 첫 편지(별이 달린 창문) 그림. 별 창문 집은 늘 달빛 구간(45m)에 있어 달빛 테마에만 있습니다.
 const letterImages = ['house_off', 'house_on', 'star', 'letter_paper'];
+
+/// 돌다리와 그 양 끝 조각. 가을 축제는 붉은 나무다리라 없습니다.
+const stoneBridgeImages = ['stone_bridge', 'stone_bridge_end'];
 
 /// 테마마다 공통으로 있는 그림.
 const themedImages = [
@@ -124,7 +120,7 @@ const themedImages = [
 
 /// 세 테마가 함께 쓰는 그림.
 const commonImages = [
-  'fx/glow', 'fx/reflection', 'fx/wake', 'fx/ripple', 'fx/foam', 'fx/firefly', 'fx/whirl_hole',
+  'fx/glow', 'fx/reflection', 'fx/wake', 'fx/ripple', 'fx/foam', 'fx/firefly', 'fx/whirl_hole', 'fx/pier_foam',
   'ui/life_on', 'ui/life_off', 'ui/timer_fill', 'ui/timer_track',
   'ui/sound_on', 'ui/sound_off', 'ui/pause', 'ui/resume',
 ];

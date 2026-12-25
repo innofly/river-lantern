@@ -635,8 +635,8 @@ class RiverGame extends FlameGame {
   double get gateLeft => laneX(.29);
   double get gateRight => laneX(.71);
 
-  /// 통로에 뜬 문양의 세로 위치. 다리보다 아래(배가 먼저 만나는 쪽)입니다.
-  double gateY(Deck d) => d.y + d.h + 34;
+  /// 통로에 뜬 문양의 세로 위치. 다리와 등불보다 아래(배가 먼저 만나는 쪽)입니다.
+  double gateY(Deck d) => d.y + d.h + 46;
 
   void _stepBridge(double dt) {
     for (final d in decks) {
