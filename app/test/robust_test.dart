@@ -1,6 +1,7 @@
 // 전체 점검에서 찾은 문제가 다시 생기지 않는지: 기록 저장, 멈춤, 작은 화면, 하단 버튼 줄, 소리 복구, 시작 실패.
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame/game.dart';
@@ -356,5 +357,32 @@ void main() {
     await t.pump();
     expect((tries, find.text('게임').evaluate().length), (3, 1));
     await t.pumpAndSettle();
+  });
+
+  test('어려움에서도 1초에 700px로 움직이면 늘 빠져나갈 길이 있다', () async {
+    // 배가 있을 수 있는 자리들을 따라가며, 모든 자리가 막히는 순간이 없는지 봅니다.
+    const cells = 60, reach = 700 / 120;
+    final g = await makeGame(seed: 0, height: 760);
+    g.setDiff('hard');
+    g.start();
+    final lo = g.bank + 22, step = (g.W - 2 * lo) / (cells - 1);
+    var open = List.filled(cells, true);
+    var carry = 0.0;
+    while (g.dist < 2400) {
+      g.inv = 1e9;
+      g.pickups = [];
+      g.boatX = g.boatTx = lo;
+      g.update(1 / 120);
+      carry += reach / step;
+      final m = carry.floor();
+      carry -= m;
+      open = [
+        for (var a = 0; a < cells; a++)
+          [for (var b = math.max(0, a - m); b <= math.min(cells - 1, a + m); b++) open[b]].contains(true) &&
+              !g.obs.any((o) =>
+                  (o.y - g.boatY).abs() < 80 && g.gapTo(o, lo + step * a, g.boatY - 2) < (o.kind == Kind.whirl ? 8 : 1)),
+      ];
+      expect(open, contains(true), reason: '${g.dist.round()}m ${g.lastPattern}');
+    }
   });
 }

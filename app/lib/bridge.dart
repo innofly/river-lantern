@@ -16,8 +16,9 @@ const pierBase = 62.0;
 /// 돌다리 그림의 위아래 끝([Deck.y] 기준), 폭, 기둥 사이 거리, 양 끝을 잇는 조각의 폭. tool/make_bridge.py와 같습니다.
 const _top = -26.0, _bottom = 72.0, _artW = 390.0, _gap = 154.7, _endW = 60.0;
 
-/// 돌다리에서 배를 덮는 윗부분의 아래 끝. 그 아래 기둥은 배보다 뒤에 있습니다.
-const _cover = 40.0;
+/// 배가 다리에 닿기 전까지 배를 덮는 윗부분의 아래 끝. 그 아래 기둥은 배보다 뒤에 있습니다.
+/// 돛 끝이 여기에 닿을 만큼 배가 들어오면 기둥까지 배를 덮습니다. 돛이 가로로 잘려 보이지 않습니다.
+const _cover = 40.0, _sail = 47.0;
 
 /// 기둥 그림의 위 끝과 폭. 강가 쪽 기둥은 다리가 낮아져 [_sideTop]부터 그립니다.
 const _pierTop = 18.0, _sideTop = 30.0, _pierW = 44.0;
@@ -100,8 +101,8 @@ void drawBridgeBack(Canvas c, Art art, RiverTheme th, Deck d, BridgeSpan s, doub
   }
 }
 
-/// 배를 덮는 윗부분. 다리 등을 거는 자리(고리)를 돌려줍니다.
-Offset drawBridgeFront(Canvas c, Art art, RiverTheme th, Deck d, BridgeSpan s) {
+/// 배를 덮는 윗부분. [boatY]는 배의 세로 위치입니다. 다리 등을 거는 자리(고리)를 돌려줍니다.
+Offset drawBridgeFront(Canvas c, Art art, RiverTheme th, Deck d, BridgeSpan s, double boatY) {
   if (th.id == ThemeId.festival) {
     // 붉은 나무다리 그림. 강폭보다 조금 넓게 걸치고, 아치 한가운데의 아래쪽에 등을 겁니다.
     final img = art.of(th, 'bridge');
@@ -110,7 +111,7 @@ Offset drawBridgeFront(Canvas c, Art art, RiverTheme th, Deck d, BridgeSpan s) {
         Rect.fromCenter(center: Offset(s.w / 2, d.y + d.h / 2), width: w, height: h), _p);
     return Offset(s.w / 2, d.y + d.h / 2 + h * .1);
   }
-  _stone(c, art.of(th, 'stone_bridge'), art.of(th, 'stone_bridge_end'), s, d.y, _top, _cover);
+  _stone(c, art.of(th, 'stone_bridge'), art.of(th, 'stone_bridge_end'), s, d.y, _top, boatY + 12 < d.y + _cover + _sail ? pierBase - 1 : _cover);
   // 다리 끝이 강둑에 묻히도록 풀과 꽃으로 덮습니다.
   final (left, right, w) = th.id == ThemeId.moonlight ? ('reeds', 'reeds', 52.0) : ('lotus_peach', 'lotus_coral', 42.0);
   for (final (name, side) in [(left, -1), (right, 1)]) {

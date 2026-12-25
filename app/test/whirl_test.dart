@@ -1,8 +1,13 @@
 // 소용돌이 그림: 도는 물살과 휘말려 드는 꽃잎.
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:river_lantern/store.dart';
+import 'package:river_lantern/sound.dart';
+import 'package:flame/game.dart';
 import 'package:river_lantern/art.dart';
 import 'package:river_lantern/game.dart';
 import 'package:river_lantern/theme.dart';
@@ -80,5 +85,36 @@ void main() {
         expect(moved, greaterThan(15), reason: 'look $look');
       }
     });
+  });
+
+  testWidgets("'동작 줄이기'를 켜면 돌지 않는다", (t) async {
+    final art = (await t.runAsync(Art.load))!;
+    SharedPreferences.setMockInitialValues({'river-lantern-tutorial': true});
+    final g = RiverGame(await Store.open(), Sfx(muted: true), art: art, seed: 1)..onGameResize(Vector2(390, 700));
+    g.start();
+    g.obs = [Obstacle.whirl(195, 300)];
+    g.flies = [];
+    g.streaks = [];
+    Future<int> moved() async {
+      final shots = <ByteData>[];
+      for (final time in [2.0, 3.2]) {
+        g.t = time;
+        final rec = ui.PictureRecorder();
+        g.render(ui.Canvas(rec));
+        shots.add((await t.runAsync(() async => (await (await rec.endRecording().toImage(390, 700)).toByteData())!))!);
+      }
+      var n = 0;
+      for (var y = 260; y < 340; y++) {
+        for (var x = 125; x < 265; x++) {
+          final i = (y * 390 + x) * 4;
+          if ((shots[0].getUint8(i + 1) - shots[1].getUint8(i + 1)).abs() > 12) n++;
+        }
+      }
+      return n;
+    }
+
+    expect(await moved(), greaterThan(500));
+    g.reduceMotion = true;
+    expect(await moved(), 0);
   });
 }

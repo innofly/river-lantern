@@ -1,11 +1,15 @@
 // 급류: 장애물 없이 등불만 이어지는 빠른 물살.
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:river_lantern/art.dart';
 import 'package:river_lantern/game.dart';
 import 'package:river_lantern/rapids.dart';
 import 'package:river_lantern/sound.dart';
+import 'package:river_lantern/store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'widget_test.dart' show frames, makeGame, quietGame;
 
@@ -112,6 +116,81 @@ void main() {
       for (var i = 1; i < at.length; i++) {
         expect(at[i] - at[i - 1], greaterThan(220));
       }
+    }
+  });
+
+  test('구간 이름과 편지 안내가 다 사라진 뒤에만 시작한다', () async {
+    for (final d in diffs.keys) {
+      for (var seed = 0; seed < 5; seed++) {
+        final g = await makeGame(seed: seed, saved: {'river-lantern-letter1': 5, 'river-lantern-letter1-reply': true});
+        g.setDiff(d);
+        g.start();
+        while (g.dist < 1900) {
+          g.inv = 1e9;
+          final left = g.bannerT, had = g.rapids;
+          g.update(1 / 60);
+          if (g.rapids != null && had == null) {
+            expect(left, lessThanOrEqualTo(1 / 60), reason: '$d seed $seed ${g.dist.round()}m');
+          }
+        }
+      }
+    }
+  });
+
+  test('안내가 떠 있을 때 메뉴로 가면 안내도 사라진다', () async {
+    final g = await quietGame();
+    g.startRapids();
+    frames(g, 20);
+    expect(g.bannerT, greaterThan(0));
+    g.pause();
+    g.toMenu();
+    expect(g.bannerT, 0);
+  });
+
+  test('달과 토끼 다리가 나올 차례면 급류가 양보한다', () async {
+    for (var seed = 0; seed < 8; seed++) {
+      final g = await makeGame(seed: seed, saved: {
+        for (final i in [1, 2]) ...{'river-lantern-letter$i': 9, 'river-lantern-letter$i-reply': true},
+      });
+      g.start();
+      g.dist = 640;
+      // 축제에 들어선 뒤 첫 다리가 나올 때까지는 급류가 끼어들지 않습니다.
+      while (!g.decks.any((d) => d.left != 0)) {
+        g.inv = 1e9;
+        g.update(1 / 60);
+        if (g.dist > 650 + 14) expect(g.rapids, isNull, reason: 'seed $seed ${g.dist.round()}m');
+        expect(g.dist, lessThan(800), reason: 'seed $seed');
+      }
+    }
+  });
+
+  testWidgets('물빛이 강둑 선에서 끊기지 않는다', (t) async {
+    final art = (await t.runAsync(Art.load))!;
+    for (final w in [390.0, 820.0]) {
+      SharedPreferences.setMockInitialValues({'river-lantern-tutorial': true});
+      final g = RiverGame(await Store.open(), Sfx(muted: true), art: art, seed: 2)..onGameResize(Vector2(w, 700));
+      g.start();
+      g.untilNext = 1e9;
+      frames(g, 60);
+      Future<List<double>> light() async {
+        final rec = ui.PictureRecorder();
+        g.render(ui.Canvas(rec));
+        final d = await t.runAsync(() async => (await (await rec.endRecording().toImage(w.toInt(), 700)).toByteData())!);
+        // 강둑 선 바로 바깥 5px과 안쪽 5px의 평균 밝기
+        return [
+          for (final x0 in [g.bank.round() - 6, g.bank.round() + 1])
+            [for (var y = 150; y < 600; y += 3) for (var x = x0; x < x0 + 5; x++) d!.getUint8((y * w.toInt() + x) * 4 + 2)]
+                    .reduce((a, b) => a + b) /
+                750,
+        ];
+      }
+
+      final before = await light();
+      g.rapids = Rapids(1200, 1700);
+      final after = await light();
+      final out = after[0] - before[0], inside = after[1] - before[1];
+      expect(inside, greaterThan(3), reason: '폭 $w: 물빛이 보임');
+      expect(out, greaterThan(inside * .4), reason: '폭 $w: 바깥 $out, 안 $inside');
     }
   });
 

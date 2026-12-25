@@ -23,7 +23,12 @@
 | `app/` | 앱 버전 (Flutter + Flame) |
 | `art/river_lantern/` | 테마 그림 원본(PNG), 미리보기, 그림 설명서 |
 | `art/river_lantern_boats/` | 레벨별 종이배 원본(PNG), 미리보기, 배치 정보 |
+| `art/river_lantern_moon_post/` | 첫 편지 그림 원본 |
+| `art/river_lantern_launch/` | 앱 아이콘과 시작 화면 그림 원본 |
+| `art/fonts/` | 글꼴 원본 |
 | `docs/game-design.md` | 게임성 보강 계획 |
+| `docs/release.md` | 출시 준비와 스토어 답변 |
+| `docs/privacy.html` | 개인정보 처리방침 웹 페이지 |
 
 ## 문서
 
@@ -31,7 +36,7 @@
 
 ## 앞으로 할 일
 
-- [ ] 게임 다듬기: 특수 등불, 배경음악
+- [ ] 게임 다듬기: 특수 등불
 - [x] Flutter + Flame으로 앱 버전 만들기 (폰트 내장, 햅틱, 자동 일시정지)
 - [x] 앱 버전에 구간별 테마 그림 넣기 (달빛 수채화, 한지 공예, 가을 축제)
 - [x] 앱 버전에 레벨과 레벨별 종이배 넣기 (8단계)

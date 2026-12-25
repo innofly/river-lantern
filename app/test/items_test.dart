@@ -115,6 +115,35 @@ void main() {
       }
     });
 
+    test('무적인 동안에는 연잎을 쓰지 않는다', () async {
+      final g = await quietGame();
+      give(g, PickupKind.leaf);
+      g.inv = 1;
+      g.obs = [rock(g.boatX, g.boatY)];
+      g.update(RiverGame.step);
+      expect((g.lives.value, g.leaf), (maxLives, true));
+    });
+
+    test('연잎이 막아 줘도 기둥에 닿은 다리에는 등이 걸리지 않는다', () async {
+      final g = await makeGame(saved: {
+        for (final i in [1, 2]) ...{'river-lantern-letter$i': 9, 'river-lantern-letter$i-reply': true},
+      });
+      g.start();
+      g.untilNext = 1e9;
+      g.dist = 670;
+      frames(g, 1);
+      g.spawnPattern(pattern('돌다리'));
+      g.untilNext = 1e9;
+      final d = g.decks.single;
+      expect(d.left, isNot(0));
+      g.leaf = true;
+      for (var i = 0; i < 900 && !d.passed; i++) {
+        g.boatX = g.boatTx = g.W / 2;
+        g.update(1 / 60);
+      }
+      expect((d.passed, d.touched, d.hung, g.lamps.value, g.lives.value), (true, true, 0, 0, maxLives));
+    });
+
     test('부딪히지 않으면 시간이 지나도 남아 있고, 새 판에서는 없다', () async {
       final g = await quietGame();
       give(g, PickupKind.leaf);
@@ -130,6 +159,31 @@ void main() {
   });
 
   group('나오는 때', () {
+    test('다리 앞에는 아무것도 띄우지 않고, 연잎을 두른 동안에는 새 연잎이 나오지 않는다', () async {
+      for (final worn in [false, true]) {
+        var items = 0, bridges = 0;
+        for (var seed = 0; seed < 12; seed++) {
+          final g = await makeGame(seed: seed);
+          g.start();
+          g.dist = 700;
+          while (g.dist < 2000) {
+            g.inv = 1e9;
+            g.leaf = worn;
+            final had = g.pickups.toSet(), decks = g.decks.toSet();
+            g.update(1 / 60);
+            final fresh = g.pickups.where((k) => !had.contains(k)).toList();
+            items += fresh.length;
+            if (worn) expect(fresh.where((k) => k.kind == PickupKind.leaf), isEmpty, reason: 'seed $seed');
+            if (g.decks.any((d) => !decks.contains(d))) {
+              bridges++;
+              expect(fresh, isEmpty, reason: 'seed $seed');
+            }
+          }
+        }
+        expect((items > 10, bridges > 10), (true, true), reason: '줍는 것 $items, 다리 $bridges');
+      }
+    });
+
     test('돌은 치울 수 있는 장애물과 같은 줄에, 그 장애물보다 먼저 온다', () async {
       final g = await quietGame();
       for (final p in patterns.where((p) => p.items.any((i) => i.type == ItemType.rock))) {

@@ -311,17 +311,19 @@ class _GameScreenState extends State<GameScreen> {
     Widget body(String text) =>
         Text(keepAll(text), semanticsLabel: text, style: const TextStyle(fontSize: 15, height: 1.6, color: soft));
     _showCard([
-      Text(privacyTitle, style: jua(26, cream), textAlign: TextAlign.center),
-      const SizedBox(height: 4),
-      const Text(privacyDate, style: TextStyle(fontSize: 13, color: muted), textAlign: TextAlign.center),
-      const SizedBox(height: 14),
-      body(privacyIntro),
-      for (final (title, text) in privacySections) ...[
-        const SizedBox(height: 18),
-        Text(title, style: jua(18, cream)),
+      _LargeText(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(privacyTitle, style: jua(26, cream), textAlign: TextAlign.center),
         const SizedBox(height: 4),
-        body(text),
-      ],
+        const Text(privacyDate, style: TextStyle(fontSize: 13, color: muted), textAlign: TextAlign.center),
+        const SizedBox(height: 14),
+        body(privacyIntro),
+        for (final (title, text) in privacySections) ...[
+          const SizedBox(height: 18),
+          Semantics(header: true, child: Text(title, style: jua(18, cream))),
+          const SizedBox(height: 4),
+          body(text),
+        ],
+      ])),
       const SizedBox(height: 8),
     ]);
   }
@@ -333,7 +335,7 @@ class _GameScreenState extends State<GameScreen> {
             colorScheme: ColorScheme.fromSeed(seedColor: deep, brightness: Brightness.dark, surface: deep, primary: glow),
             cardColor: deep,
           ),
-          child: const LicensePage(applicationName: '강물 등불', applicationVersion: '버전 $appVersion'),
+          child: const _LargeText(LicensePage(applicationName: '강물 등불', applicationVersion: '버전 $appVersion')),
         ),
       ));
 
@@ -955,10 +957,22 @@ class _LessonNote extends StatelessWidget {
       );
 }
 
+/// 길게 읽는 글은 폰의 글자 크기 설정을 두 배까지 따릅니다. 게임 화면은 1.3배까지만 키웁니다(RiverApp).
+class _LargeText extends StatelessWidget {
+  const _LargeText(this.child);
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: MediaQueryData.fromView(View.of(context)).textScaler.clamp(maxScaleFactor: 2)),
+        child: child,
+      );
+}
+
 /// 편지 연습 버튼 글. 예: '편지 연습 · 연꽃 못부터'
 String practiceLabel(int letter) => '편지 연습 · ${sections[letter].name}부터';
 
-/// 테두리만 있는 보조 버튼.
 /// 테두리 없는 작은 글자 버튼.
 class _TextLink extends StatelessWidget {
   const _TextLink(this.label, this.onTap);
@@ -974,6 +988,7 @@ class _TextLink extends StatelessWidget {
       );
 }
 
+/// 테두리만 있는 보조 버튼.
 class _LineButton extends StatelessWidget {
   const _LineButton(this.label, this.onTap);
   final String label;
@@ -2244,9 +2259,9 @@ class _LetterResult extends StatelessWidget {
     final text = done
         ? (extra ? '달과 토끼를 모두 모았어요' : l.doneText)
         : extra
-            ? '$place 돌다리에서 $leftLamp 쪽으로 지나가면 달토끼배를 받아요.'
+            ? '$place 다리에서 $leftLamp 쪽으로 지나가면 달토끼배를 받아요.'
             : notThere
-                ? '$place까지 가면 ${letter == 1 ? '방울 달린 등불이' : '달과 토끼가 뜬 돌다리가'} 나와요.'
+                ? '$place까지 가면 ${letter == 1 ? '방울 달린 등불이' : '달과 토끼가 뜬 다리가'} 나와요.'
                 : l.needText(l.goal - n);
     final next = extra ? '달토끼배를 받았어요' : '다음 출발 때 답장이 와요';
     return Semantics(

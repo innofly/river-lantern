@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:river_lantern/game.dart';
@@ -35,6 +37,12 @@ void main() {
     test('경험치 0은 레벨 1, 200부터 레벨 2, 최고 레벨은 100', () {
       expect(xpForLevel(1), 0);
       expect(xpForLevel(2), 200);
+      // README의 배 단계 표
+      final readme = File('README.md').readAsStringSync();
+      for (final b in boatTiers) {
+        final n = '${xpForLevel(b.level)}'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+        expect(readme, contains('| ${b.level} | ${b.name} | $n |'));
+      }
       expect(levelForXp(0), 1);
       expect(levelForXp(199), 1);
       expect(levelForXp(200), 2);

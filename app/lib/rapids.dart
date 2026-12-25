@@ -44,8 +44,9 @@ void drawRapids(Canvas c, Rapids r, double left, double right, double h, double 
   final w = right - left;
   // 양 끝 120px은 서서히 옅어집니다.
   double fade(double y) => math.min(1, math.min(r.y - y, y - r.tail) / 120).clamp(0, 1).toDouble();
+  // 수면 그림이 강둑 아래로도 깔려 있어, 물빛도 그만큼(80px) 넓혀야 강둑 옆에 세로 선이 생기지 않습니다.
   c.drawRect(
-      Rect.fromLTRB(left, top, right, bottom),
+      Rect.fromLTRB(left - 80, top, right + 80, bottom),
       Paint()
         ..shader = Gradient.linear(Offset(0, r.tail), Offset(0, r.y), [
           rgba(120, 200, 235, 0),

@@ -94,7 +94,8 @@ const patterns = <Pattern>[
     Item.lantern(.29, 0), Item.lantern(.71, 0),
     Item.deck(26), Item.pillar(.08, 26), Item.pillar(.5, 26), Item.pillar(.92, 26),
   ]),
-  Pattern('움직이는 통나무', 2, 2, 160, [Item.log(.3, 0, .4, 50), Item.lantern(.5, 75), Item.log(.7, 150, .4, -50)]),
+  // 통나무가 옆으로 흐르므로, 다음 패턴과 겹쳐 길이 막히지 않게 뒤를 더 비웁니다.
+  Pattern('움직이는 통나무', 2, 2, 210, [Item.log(.3, 0, .4, 50), Item.lantern(.5, 75), Item.log(.7, 150, .4, -50)]),
   Pattern('소용돌이 둘', 2, 1, 180, [Item.whirl(.25, 0), Item.lantern(.5, 85), Item.whirl(.75, 170)]),
   Pattern('등불 축제', 2, 1, 90, [
     Item.lantern(.2, 80), Item.lantern(.35, 40), Item.lantern(.5, 0), Item.lantern(.65, 40), Item.lantern(.8, 80),

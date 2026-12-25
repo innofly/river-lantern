@@ -123,7 +123,7 @@ class Scene {
     for (final o in g.obs) {
       if (o.kind != Kind.whirl) continue;
       final th = themes[o.look];
-      drawWhirlArt(c, art.of(th, 'whirl'), art.common('fx/whirl_hole'), art.of(th, 'whirl_petal'), o.x, o.y, g.t);
+      drawWhirlArt(c, art.of(th, 'whirl'), art.common('fx/whirl_hole'), art.of(th, 'whirl_petal'), o.x, o.y, g.reduceMotion ? 0 : g.t);
     }
     final span = BridgeSpan(g.W, g.bank);
     for (final d in g.decks) {
@@ -149,7 +149,7 @@ class Scene {
     _boat(c, g, to, from, fade ? k : 1);
     g.drawStones(c);
     for (final d in g.decks) {
-      g.drawBridgeLamp(c, d, drawBridgeFront(c, art, themes[d.look], d, span));
+      g.drawBridgeLamp(c, d, drawBridgeFront(c, art, themes[d.look], d, span, g.boatY));
     }
     _fireflies(c, g);
   }

@@ -1076,7 +1076,7 @@ class RiverGame extends FlameGame {
       _clearRiver();
       score.value = 0;
       chain = 0;
-      chainT = inv = flash = shake = 0;
+      chainT = inv = flash = shake = bannerT = 0;
     }
     // 튜토리얼 중에 메뉴로 가면 건너뛴 것으로 봅니다.
     if (lesson != null) store.tutorialDone = true;
@@ -1135,7 +1135,7 @@ class RiverGame extends FlameGame {
     if (activeLetter == 1 && section.theme == ThemeId.hanji) return '방울 달린 등불을 찾아보세요';
     if (!_seekLamp) return null;
     final one = lampNames[allLamps - lamps.value];
-    return one == null ? '돌다리에서 달과 토끼 중 골라 지나가세요' : '돌다리에서 $one 쪽으로 지나가 보세요';
+    return one == null ? '다리에서 달과 토끼 중 골라 지나가세요' : '다리에서 $one 쪽으로 지나가 보세요';
   }
 
   void _showBanner({String? title, String? note}) {
@@ -1280,7 +1280,8 @@ class RiverGame extends FlameGame {
   bool _tryRapids() {
     if (practice != null || lesson != null || dist < _nextRapids) return false;
     if (_wantBridge || (nightBoat && dist < _calmWater.$2)) return false;
-    // 구간 이름이 나오는 동안은 피하고, 다음 구간에 닿기 전에 다 지나갈 수 있을 때만 내보냅니다.
+    // 구간 이름과 편지 안내가 나오는 동안은 피하고, 다음 구간에 닿기 전에 다 지나갈 수 있을 때만 내보냅니다.
+    if (bannerT > 0) return false;
     if (secIdx > 0 && dist < sectionStartMeters(secIdx) + 20) return false;
     if (dist + (H + 100 + _rapidsLength) / 45 > sectionStartMeters(secIdx + 1)) return false;
     startRapids();

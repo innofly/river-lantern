@@ -119,13 +119,36 @@ void main() {
       }
     }
     expect(fonts.keys, unorderedEquals(['글꼴 Jua', '글꼴 Gowun Dodum']));
-    expect(fonts['글꼴 Jua'], allOf(contains('The Jua Project Authors'), contains('SIL OPEN FONT LICENSE')));
+    expect(fonts['글꼴 Jua'], allOf(contains('The BM JUA Project Authors'), contains('SIL OPEN FONT LICENSE')));
     expect(fonts['글꼴 Gowun Dodum'], allOf(contains('The Gowun Dodum Project Authors'), contains('SIL OPEN FONT LICENSE')));
   });
 
   test('화면에 보이는 버전이 pubspec.yaml과 같다', () {
     final v = RegExp(r'^version: ([\d.]+)', multiLine: true).firstMatch(File('pubspec.yaml').readAsStringSync())!.group(1);
     expect(appVersion, v);
+  });
+
+  testWidgets('처리방침과 라이선스는 큰 글자 설정을 두 배까지 따르고, 소제목은 화면 읽기에서 제목이 된다', (t) async {
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(t, size: const Size(320, 568));
+    await tap(t, '개인정보 처리방침');
+    final title = find.text(privacySections.first.$1);
+    double scale(Finder f) => MediaQuery.textScalerOf(t.element(f)).scale(10) / 10;
+    expect(scale(title), 2);
+    final node = t.getSemantics(title);
+    expect((node.label, node.flagsCollection.isHeader), (privacySections.first.$1, true));
+    expect(t.takeException(), isNull);
+    // Android 뒤로 가기는 처리방침만 닫습니다.
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(title, findsNothing);
+    expect(find.text('배경음'), findsOneWidget);
+    await tap(t, '라이선스');
+    await t.pump(const Duration(seconds: 1));
+    expect(scale(find.byType(LicensePage)), 2);
+    expect(t.takeException(), isNull);
   });
 
   test('스토어에 올릴 처리방침 페이지가 앱의 글과 같다(다르면 dart run tool/make_privacy.dart)', () {

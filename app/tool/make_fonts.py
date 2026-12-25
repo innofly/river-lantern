@@ -44,7 +44,7 @@ mark = re.compile(r'/\* 글꼴 시작.*?글꼴 끝 \*/', re.S)
 assert len(mark.findall(html)) == 1
 chars = {ord(c) for c in mark.sub('', html)} | set(range(0x20, 0x7F))
 face = ['/* 글꼴 시작(app/tool/make_fonts.py가 만듦): Jua, Gowun Dodum. SIL Open Font License 1.1, https://openfontlicense.org',
-        '   Copyright 2018 The Jua Project Authors / Copyright 2021 The Gowun Dodum Project Authors */']
+        '   Copyright 2018 The BM JUA Project Authors / Copyright 2021 The Gowun Dodum Project Authors */']
 for family, name in (('Jua', 'Jua'), ('Gowun Dodum', 'GowunDodum')):
     b = base64.b64encode(cut(name, chars, 'woff2')).decode()
     face.append(f'@font-face{{font-family:"{family}";font-display:block;src:url(data:font/woff2;base64,{b}) format("woff2")}}')
