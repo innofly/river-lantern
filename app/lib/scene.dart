@@ -179,6 +179,7 @@ class Scene {
     switch (t.id) {
       case ThemeId.moonlight:
         // 달빛 반사: 화면에 고정된 채 가로 띠마다 엇갈려 일렁입니다.
+        // 등불보다 눈에 띄지 않도록 절반 아래 밝기로 은은하게 그립니다.
         final img = art.of(t, 'moon_reflection');
         final w = math.min(160.0, rw * .46);
         final h = w * _aspect(img);
@@ -187,7 +188,7 @@ class Scene {
         for (var i = 0; i < bands; i++) {
           final sy = img.height * i / bands, sh = img.height / bands;
           final dx = math.sin(g.t * 1.4 + i * 1.3) * 3.5;
-          _p.color = _white(a * (.72 + .28 * math.sin(g.t * 1.1 + i * 2.1)));
+          _p.color = _white(a * (.22 + .06 * math.sin(g.t * 1.1 + i * 2.1)));
           c.drawImageRect(img, Rect.fromLTWH(0, sy, img.width.toDouble(), sh),
               Rect.fromLTWH(cx - w / 2 + dx, top + h * i / bands, w, h / bands + .5), _p);
         }
