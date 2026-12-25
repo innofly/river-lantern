@@ -3,6 +3,7 @@ import 'package:flame/game.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:river_lantern/game.dart';
+import 'package:river_lantern/items.dart';
 import 'package:river_lantern/letters.dart';
 import 'package:river_lantern/main.dart';
 import 'package:river_lantern/sound.dart';
@@ -41,6 +42,8 @@ void follow(RiverGame g) {
       if (g.lans.isNotEmpty) g.aim(g.lans.reduce((a, b) => a.y > b.y ? a : b).x);
     case LessonStep.rock:
       if (g.obs.isNotEmpty) g.aim(g.obs.first.x < g.W / 2 ? g.W * .8 : g.W * .2);
+    case LessonStep.stone || LessonStep.leaf:
+      if (g.pickups.isNotEmpty) g.aim(g.pickups.first.x);
   }
 }
 
@@ -67,7 +70,7 @@ void main() {
   });
 
   for (final size in const [Size(344, 780), Size(375, 560), Size(390, 760), Size(800, 1180)]) {
-    test('$size: 끌기 → 등불 → 바위를 차례로 해내면 40초 안에 끝나고 기록에 남지 않는다', () async {
+    test('$size: 끌기 → 등불 → 바위 → 돌 → 연잎을 차례로 해내면 40초 안에 끝나고 기록에 남지 않는다', () async {
       final g = await gameWith({}, size);
       final seen = <LessonStep>{};
       final sec = run(g, () => g.phase.value == Phase.over, drive: () {
@@ -123,6 +126,46 @@ void main() {
     expect(hits, greaterThanOrEqualTo(4));
     expect((g.lives.value, g.lesson!.count, g.phase.value), (maxLives, 0, Phase.play));
     run(g, () => g.phase.value == Phase.over, drive: () => follow(g));
+  });
+
+  test('돌 단계: 주운 돌이 앞의 통나무를 치워야 넘어가고, 놓치면 다시 나온다', () async {
+    final g = await gameWith();
+    run(g, () => g.lesson?.step == LessonStep.stone, drive: () => follow(g));
+    // 일부러 피합니다. 통나무에 부딪혀도 배를 잃지 않습니다.
+    final seen = <Pickup>{};
+    for (var i = 0; i < 60 * 12; i++) {
+      if (g.pickups.isNotEmpty) g.aim(g.pickups.first.x < g.W / 2 ? g.W : 0);
+      g.update(1 / 60);
+      seen.addAll(g.pickups);
+      expect(g.pickups.length, lessThanOrEqualTo(1));
+    }
+    expect(seen.length, greaterThan(1));
+    expect(seen.every((k) => k.kind == PickupKind.stone), isTrue);
+    expect((g.lesson!.step, g.lesson!.count, g.lives.value), (LessonStep.stone, 0, maxLives));
+    // 가장자리로 스치듯 주워도 통나무를 맞힙니다.
+    run(g, () => g.lesson!.count == 1, drive: () {
+      if (g.pickups.isNotEmpty) g.aim(g.pickups.first.x + pickupReach - 4);
+    }, limit: 12);
+    run(g, () => g.lesson?.step == LessonStep.leaf);
+  });
+
+  test('연잎 단계: 주우면 피할 수 없는 통나무가 오고, 연잎이 막아 주면 끝난다', () async {
+    final g = await gameWith();
+    run(g, () => g.lesson?.step == LessonStep.leaf, drive: () => follow(g));
+    run(g, () => g.leaf, drive: () => follow(g));
+    expect(g.lesson!.count, 1);
+    var x = 0.0;
+    final flash = g.flash;
+    run(g, () => g.lesson!.count == 2, drive: () => g.aim(x = x == 0 ? g.W : 0), limit: 8);
+    expect((g.leaf, g.lives.value, g.flash <= flash), (false, maxLives, true));
+    run(g, () => g.phase.value == Phase.over, limit: 3);
+  });
+
+  test('튜토리얼에서 주워 봐도 본 게임에서 처음 만날 때 이름이 보인다', () async {
+    final g = await gameWith();
+    run(g, () => g.phase.value == Phase.over, drive: () => follow(g));
+    expect((g.labelFor(PickupKind.stone), g.labelFor(PickupKind.leaf)), ('물수제비 돌', '연잎'));
+    expect((g.leaf, g.pickups.length, g.stones.length, g.obs.length), (false, 0, 0, 0));
   });
 
   test('건너뛰거나 메뉴로 가면 다시 저절로 나오지 않고, 메뉴에서 다시 할 수 있다', () async {

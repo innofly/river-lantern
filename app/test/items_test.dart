@@ -180,7 +180,7 @@ void main() {
       expect(kinds, PickupKind.values.toSet());
     });
 
-    test('튜토리얼과 편지 연습에는 나오지 않는다', () async {
+    test('편지 연습과 튜토리얼에는 저절로 나오지 않는다', () async {
       final g = await makeGame(seed: 1, saved: {
         'river-lantern-letter1': 5, 'river-lantern-letter1-reply': true, 'river-lantern-reached': 2, //
       });

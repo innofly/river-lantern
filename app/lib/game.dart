@@ -1540,7 +1540,8 @@ class RiverGame extends FlameGame {
   }
 
   void _pick(Pickup k) {
-    store.markPicked(k.kind.index);
+    // 튜토리얼에서 주운 것은 넣지 않아, 본 게임에서 처음 만날 때도 이름이 보입니다.
+    if (lesson == null) store.markPicked(k.kind.index);
     Haptics.light();
     switch (k.kind) {
       case PickupKind.stone:
@@ -1552,6 +1553,7 @@ class RiverGame extends FlameGame {
         leafT = 0;
         sfx.play('leaf.wav');
         _popup(boatX, boatY - 46, '연잎이 감싸 줘요', const Color(0xFFCDEFB4));
+        lesson?.onLeaf(this);
     }
   }
 
@@ -1567,6 +1569,7 @@ class RiverGame extends FlameGame {
       }
       s.hits++;
       _sweep(o, s.x, 10 * s.hits, skipWord(s.hits));
+      lesson?.onSkip(this);
     }
     obs.removeWhere((o) => o.gone);
     return false;
@@ -1575,6 +1578,7 @@ class RiverGame extends FlameGame {
   /// 연잎이 한 번 막아 줍니다. 바위와 통나무는 밀려나고, 기둥과 소용돌이는 지나갈 때까지 지켜 줍니다.
   void _leafGuard(Obstacle o) {
     leaf = false;
+    lesson?.onLeaf(this);
     inv = 1.2;
     _splash(boatX, boatY, const Color(0xFF8CC77E), 16);
     if (o.kind == Kind.rock || o.kind == Kind.log) {

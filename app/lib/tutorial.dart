@@ -1,4 +1,4 @@
-// 첫 실행 튜토리얼: 잔잔한 강에서 끌기 → 등불 모으기 → 바위 피하기를 직접 해 봅니다.
+// 첫 실행 튜토리얼: 잔잔한 강에서 끌기 → 등불 모으기 → 바위 피하기 → 돌과 연잎 줍기를 직접 해 봅니다.
 //
 // 거리가 늘지 않고 배를 잃지도 않습니다. 점수, 경험치, 편지, 모은 등불 수에도 들어가지 않습니다.
 import 'dart:math' as math;
@@ -7,12 +7,15 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 
 import 'game.dart';
+import 'items.dart';
 import 'paint.dart';
 
 enum LessonStep {
   move('좌우로 끌어 보세요', '배가 손가락을 따라와요.', 2),
   lantern('등불을 모아 보세요', '배가 등불에 닿으면 모을 수 있어요.', 3),
-  rock('바위를 피해 보세요', '지금은 부딪혀도 괜찮아요.', 2);
+  rock('바위를 피해 보세요', '지금은 부딪혀도 괜찮아요.', 2),
+  stone('돌을 주워 보세요', '앞으로 날아가 길을 열어 줘요.', 1),
+  leaf('연잎을 주워 보세요', '한 번은 부딪혀도 지켜 줘요.', 2);
 
   const LessonStep(this.title, this.note, this.goal);
   final String title, note;
@@ -80,7 +83,49 @@ class Lesson {
           _rock = null;
           _did(g);
         }
+      case LessonStep.stone:
+        final r = _rock;
+        if (r == null && g.pickups.isEmpty && g.stones.isEmpty) {
+          // 돌 바로 뒤에 넉넉한 통나무를 둡니다. 어디서 줍든 맞힙니다. 놓치면 둘 다 다시 나옵니다.
+          final x = _sendPickup(g, PickupKind.stone);
+          _sendLog(g, x - 55, 110, -40 - pickupLead);
+        } else if (r != null && r.y > g.boatY + 50) {
+          _rock = null;
+        }
+      case LessonStep.leaf:
+        final r = _rock;
+        if (r != null && r.y > g.boatY + 50) _rock = null;
+        if (!g.leaf && count == 0 && g.pickups.isEmpty) {
+          _sendPickup(g, PickupKind.leaf);
+        } else if (g.leaf && _rock == null) {
+          // 강을 다 막는 통나무라 반드시 부딪히고, 연잎이 막아 주는 것을 보게 됩니다.
+          _sendLog(g, g.bank, g.W - 2 * g.bank, -40);
+        }
     }
+  }
+
+  /// 줍는 것 하나를 좌우 번갈아 띄우고 그 x를 돌려줍니다.
+  double _sendPickup(RiverGame g, PickupKind kind) {
+    final x = g.laneX(const [.3, .7][_sent++ % 2]);
+    g.pickups.add(Pickup(kind, x, -40));
+    return x;
+  }
+
+  void _sendLog(RiverGame g, double x, double w, double y) =>
+      g.obs.add(_rock = Obstacle.log(x, y, w, 20, 0)..look = g.section.theme.index);
+
+  /// 물수제비 돌이 통나무를 치웠을 때.
+  void onSkip(RiverGame g) {
+    if (step != LessonStep.stone || _rest >= 0) return;
+    _rock = null;
+    _did(g);
+  }
+
+  /// 연잎을 둘렀을 때와 연잎이 막아 주었을 때.
+  void onLeaf(RiverGame g) {
+    if (step != LessonStep.leaf || _rest >= 0) return;
+    _rock = null;
+    _did(g);
   }
 
   void onCollect(RiverGame g) {
@@ -94,7 +139,7 @@ class Lesson {
     view.value = (step: step, n: count + 1);
     if (count >= step.goal) {
       _rest = 1.1;
-      g.cheer(const ['좋아요!', '잘했어요!', '완벽해요!'][step.index]);
+      g.cheer(const ['좋아요!', '잘했어요!', '완벽해요!', '시원하네요!', '든든하죠?'][step.index]);
     } else if (step == LessonStep.move) {
       g.sfx.play('coin0.wav');
     }
@@ -142,6 +187,16 @@ class Lesson {
             _chevron(c, x + s * i * 11, r.y, s, rgba(255, 226, 160, .95 - .3 * i - .3 * pulse));
           }
         }
+      case LessonStep.stone:
+        // 돌에서 통나무까지 점선: 주우면 저리로 날아간다는 뜻입니다.
+        final r = _rock;
+        if (r == null || g.pickups.isEmpty) return;
+        final k = g.pickups.first;
+        for (var y = k.y - 26 - 18 * pulse; y > r.y + r.h + 6; y -= 18) {
+          c.drawCircle(Offset(k.x, y), 2.6, Paint()..color = const Color(0xD9FFE2A0));
+        }
+      case LessonStep.leaf:
+        break;
     }
   }
 
