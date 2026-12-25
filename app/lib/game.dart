@@ -110,6 +110,9 @@ class Deck {
   double y;
   final double h;
 
+  /// 그림 테마([Obstacle.look] 참고).
+  int look = 0;
+
   /// 세 번째 편지: 왼쪽 통로에 뜬 문양(lampMoon 또는 lampRabbit). 0이면 문양 없는 다리입니다. 오른쪽은 나머지 하나.
   int left = 0;
 
@@ -225,6 +228,10 @@ class RiverGame extends FlameGame {
       : _rng = math.Random(seed),
         _scene = art == null ? null : Scene(art),
         _lessonWaiting = firstLesson {
+    // 멈춘 화면은 update에서 쉬게 하고, 일시정지에서 벗어나면 다시 돌립니다.
+    phase.addListener(() {
+      if (phase.value != Phase.pause && paused) resumeEngine();
+    });
     diff = diffs[store.diff] ?? diffs['normal']!;
     best.value = store.best(diff.id);
     xp = effectiveXp(store.xp);
@@ -992,6 +999,8 @@ class RiverGame extends FlameGame {
   void pause() {
     if (phase.value != Phase.play) return;
     _saveLanterns();
+    // 부딪힌 직후 멈춰도 멈춘 화면이 흔들리거나 붉게 남지 않습니다.
+    shake = flash = 0;
     phase.value = Phase.pause;
     sfx.pauseAmbient();
   }
@@ -1143,6 +1152,9 @@ class RiverGame extends FlameGame {
     for (var i = l0; i < lans.length; i++) {
       lans[i].look = section.theme.index;
     }
+    for (var i = d0; i < decks.length; i++) {
+      decks[i].look = section.theme.index;
+    }
     if (l0 < lans.length && _wantBell()) {
       // 패턴에서 배가 가장 먼저 만나는(가장 아래) 등불에 다음 음의 방울을 답니다.
       var first = lans[l0];
@@ -1194,6 +1206,8 @@ class RiverGame extends FlameGame {
     super.update(dt);
     if (W == 0 || phase.value == Phase.pause) {
       _acc = 0;
+      // 멈춘 화면을 한 번 그린 뒤에는 쉽니다. 멈춰 둔 동안 배터리를 쓰지 않습니다.
+      if (phase.value == Phase.pause && !paused) pauseEngine();
       return;
     }
     if (_lessonWaiting) startLesson();
@@ -1396,6 +1410,7 @@ class RiverGame extends FlameGame {
     // 연습은 구간 시작에서 출발하므로, 거기서부터 간 거리만 셉니다.
     final from = practice;
     score.value = (from == null ? dist : dist - sectionStartMeters(from)).floor() + bonus;
+    if (phase.value == Phase.crash) _recordRun();
   }
 
   /// 기둥에 닿으면 그 기둥의 다리에는 등이 걸리지 않습니다(무적 시간에 스쳐도 마찬가지).
@@ -1644,33 +1659,38 @@ class RiverGame extends FlameGame {
     }
   }
 
+  /// 마지막 배를 잃은 순간 최고 기록과 경험치를 저장합니다. 결과 화면이 나오기 전에 앱이 꺼져도 남습니다.
+  void _recordRun() {
+    // 연습은 편지 진행만 남깁니다. 진행도는 모을 때 이미 저장했습니다.
+    if (practice != null) return;
+    final s = score.value;
+    newBest = s > best.value && s > 0;
+    if (newBest) store.setBest(diff.id, s);
+    final r = reward = RunReward(xpBefore: xp, gain: math.max(0, s));
+    store.xp = r.xpAfter;
+  }
+
   void _gameOver() {
     _clearRiver();
     if (practice != null) {
-      // 연습은 편지 진행만 남깁니다. 진행도는 모을 때 이미 저장했습니다.
-      newBest = false;
-      reward = null;
       phase.value = Phase.over;
       return;
     }
-    final s = score.value;
-    newBest = s > best.value && s > 0;
     if (newBest) {
-      best.value = s;
-      store.setBest(diff.id, s);
+      best.value = score.value;
       Future.delayed(const Duration(milliseconds: 300), () => sfx.play('best.wav'));
     }
-    _addXp(s);
+    _showReward();
     // 엽서까지 본 뒤에 한 판을 마치면 후일담이 옵니다. 답장과 엽서에 바로 이어지지 않게 한 판을 사이에 둡니다.
     if (store.news == newsNone && replySeen(letters.length - 1) && lanterns >= dockLightsAt) store.news = newsArrived;
     phase.value = Phase.over;
   }
 
-  /// 점수를 경험치로 쌓습니다. 레벨이 오르면 소리를 내고, 새 배를 얻으면 그 그림을 미리 읽어 둡니다.
-  void _addXp(int gain) {
-    final r = reward = RunReward(xpBefore: xp, gain: math.max(0, gain));
+  /// 쌓은 경험치를 화면에 반영합니다. 레벨이 오르면 소리를 내고, 새 배를 얻으면 그 그림을 미리 읽어 둡니다.
+  void _showReward() {
+    final r = reward;
+    if (r == null) return;
     xp = r.xpAfter;
-    store.xp = xp;
     level.value = r.levelAfter;
     if (r.newBoat != null) art?.boats(boatTier).catchError((_) {});
     if (r.leveledUp) {

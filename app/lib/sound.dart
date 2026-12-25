@@ -125,15 +125,24 @@ class Sfx {
   @protected
   Future<void> preload() => FlameAudio.audioCache.loadAll(files);
 
+  /// 재생기는 기본으로 재생 위치를 매 프레임 묻습니다. 쓰지 않는 값이라 꺼서 부담을 줄입니다.
+  AudioPlayer _newPlayer() => AudioPlayer()
+    ..audioCache = FlameAudio.audioCache
+    ..positionUpdater = null;
+
   /// 강물 소리를 반복 재생으로 엽니다.
   @protected
-  Future<Ambient> openAmbient(double volume) async =>
-      _PlayerAmbient(await FlameAudio.loop('river.wav', volume: volume, audioContext: _context));
+  Future<Ambient> openAmbient(double volume) async {
+    final p = _newPlayer();
+    await p.setReleaseMode(ReleaseMode.loop);
+    await p.play(AssetSource('river.wav'), volume: volume, ctx: _context, mode: PlayerMode.lowLatency);
+    return _PlayerAmbient(p);
+  }
 
   /// 음악 한 곡을 소리 없이 멈춘 상태로 엽니다.
   @protected
   Future<Ambient> openSong(String file) async {
-    final p = AudioPlayer()..audioCache = FlameAudio.audioCache;
+    final p = _newPlayer();
     await p.setAudioContext(_context);
     await p.setReleaseMode(ReleaseMode.loop);
     await p.setVolume(0);
@@ -143,10 +152,20 @@ class Sfx {
 
   void play(String file, {double volume = 1}) {
     if (!_effects || !_started || _hidden) return;
-    unawaited(FlameAudio.play(file, volume: volume, audioContext: _context).then((p) {
-      // 다 울린 재생기를 치웁니다(가장 긴 효과음이 2.5초).
-      Timer(const Duration(seconds: 5), () => unawaited(p.dispose().catchError((_) {})));
-    }, onError: (_) {}));
+    final p = _newPlayer();
+    unawaited(p
+        .play(AssetSource(file), volume: volume, ctx: _context, mode: PlayerMode.lowLatency)
+        .catchError((_) {}));
+    // 다 울린 재생기를 치웁니다(가장 긴 효과음이 2.5초).
+    _effectPlayers[p] = Timer(const Duration(seconds: 5), () => _drop(p));
+  }
+
+  /// 울리고 있는 효과음 재생기와, 다 울린 뒤 치울 시각.
+  final _effectPlayers = <AudioPlayer, Timer>{};
+
+  void _drop(AudioPlayer p) {
+    _effectPlayers.remove(p)?.cancel();
+    unawaited(p.dispose().catchError((_) {}));
   }
 
   void setEffects(bool on) => _effects = on;
@@ -183,6 +202,16 @@ class Sfx {
     _syncAll();
   }
 
+  /// 앱이 다시 앞으로 왔을 때. 전화나 시리는 앱에 알리지 않고 소리를 끊을 수 있어, 나고 있어야 할 소리를 다시 냅니다.
+  void wake() {
+    if (_audible) {
+      for (final t in _tracks) {
+        if (t.playing) t.player!.resume();
+      }
+    }
+    _syncAll();
+  }
+
   /// 지금 구간. 바뀌면 두 곡이 겹쳐서 천천히 바뀝니다.
   void setScene(int i) {
     if (i == _scene) return;
@@ -191,6 +220,7 @@ class Sfx {
   }
 
   void dispose() {
+    [..._effectPlayers.keys].forEach(_drop);
     _fader?.cancel();
     _hidden = true;
     _syncAll();

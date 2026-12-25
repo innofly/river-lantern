@@ -415,9 +415,10 @@ class Scene {
   }
 
   void _deck(Canvas c, RiverGame g, Deck d) {
-    if (g.theme.id == ThemeId.festival) {
+    final th = themes[d.look];
+    if (th.id == ThemeId.festival) {
       // 가을 축제: 붉은 나무다리 그림. 강폭보다 조금 넓게 걸칩니다.
-      final img = art.of(g.theme, 'bridge');
+      final img = art.of(th, 'bridge');
       final w = g.W - 2 * g.bank + 40;
       _sprite(c, img, g.W / 2, d.y + d.h / 2, w);
       // 아치 한가운데의 아래쪽(그림 높이의 약 60%)에 등을 겁니다.

@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- appCategory="game": 안드로이드 16부터 큰 화면은 세로 고정을 무시하지만 게임은 예외입니다. -->
     <application
+        android:appCategory="game"
         android:label="강물 등불"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

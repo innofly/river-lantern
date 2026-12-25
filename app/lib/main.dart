@@ -49,8 +49,9 @@ Future<Widget> prepareApp() async {
 }
 
 class RiverApp extends StatelessWidget {
-  const RiverApp({super.key, required this.store, this.art, this.firstLesson = false});
+  const RiverApp({super.key, required this.store, this.art, this.firstLesson = false, this.sfx});
   final Store store;
+  final Sfx? sfx;
 
   /// 처음 켠 사람이면 메뉴 대신 튜토리얼부터 시작합니다.
   final bool firstLesson;
@@ -70,23 +71,26 @@ class RiverApp extends StatelessWidget {
       ),
       // 시스템 글자 크기를 크게 해도 점수판이 넘치지 않도록 1.3배까지만 키웁니다.
       builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child!),
-      home: GameScreen(store: store, art: art, firstLesson: firstLesson),
+      home: GameScreen(store: store, art: art, firstLesson: firstLesson, sfx: sfx),
     );
   }
 }
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key, required this.store, this.art, this.firstLesson = false});
+  const GameScreen({super.key, required this.store, this.art, this.firstLesson = false, this.sfx});
   final Store store;
   final bool firstLesson;
   final Art? art;
+
+  /// 테스트에서 가짜 소리로 바꿔 끼웁니다. 없으면 저장된 설정으로 만듭니다.
+  final Sfx? sfx;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
-  late final Sfx sfx = Sfx(music: widget.store.music, effects: widget.store.effects);
+  late final Sfx sfx = widget.sfx ?? Sfx(music: widget.store.music, effects: widget.store.effects);
   late final RiverGame game = RiverGame(widget.store, sfx, art: widget.art, firstLesson: widget.firstLesson);
   Art? get art => widget.art;
   late final AppLifecycleListener _life;
@@ -127,6 +131,7 @@ class _GameScreenState extends State<GameScreen> {
         sfx.setHidden(true);
       },
       onShow: () => sfx.setHidden(false),
+      onResume: sfx.wake,
     );
   }
 
@@ -180,10 +185,15 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   /// 문구를 골라 그림 엽서로 보내는 화면.
-  void _openLanternCard() => Navigator.of(context).push(PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => const LanternCardPage(),
-        transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
-      ));
+  Future<void> _openLanternCard() async {
+    // 엽서가 화면을 다 덮으므로, 보는 동안 뒤의 강은 쉽니다.
+    game.pauseEngine();
+    await Navigator.of(context).push(PageRouteBuilder<void>(
+      pageBuilder: (_, _, _) => const LanternCardPage(),
+      transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+    ));
+    if (mounted) game.resumeEngine();
+  }
 
   void _startLesson() {
     sfx.init();
@@ -254,15 +264,14 @@ class _GameScreenState extends State<GameScreen> {
           backgroundColor: const Color(0x00000000),
           elevation: 0,
           insetPadding: const EdgeInsets.all(16),
-          child: SingleChildScrollView(
-            child: _card([
-              Text('소리 설정', style: jua(28, cream), textAlign: TextAlign.center),
-              const SizedBox(height: 14),
-              _soundPanel(),
-              const SizedBox(height: 14),
-              _LineButton('닫기', () => Navigator.of(context).pop()),
-            ]),
-          ),
+          child: _card([
+            Text('소리 설정', style: jua(28, cream), textAlign: TextAlign.center),
+            const SizedBox(height: 14),
+            _soundPanel(),
+          ], footer: [
+            const SizedBox(height: 6),
+            _LineButton('닫기', () => Navigator.of(context).pop()),
+          ]),
         ),
       );
 
@@ -610,15 +619,23 @@ class _GameScreenState extends State<GameScreen> {
         final card = paper != null
             ? (paper.news ? _newsPaper() : paper.card ? _postcard() : _paperCard(paper))
             : switch (p) {
-          Phase.menu => _menuCard(),
+          Phase.menu => LayoutBuilder(builder: (_, box) => _menuCard(box.maxHeight)),
           Phase.pause => _card([
               Text('잠시 멈춤', style: jua(44, cream), textAlign: TextAlign.center),
               const SizedBox(height: 12),
               const Text('준비되면 다시 출발하세요.', style: TextStyle(fontSize: 16, color: soft), textAlign: TextAlign.center),
               const SizedBox(height: 16),
               _soundPanel(),
-              const SizedBox(height: 16),
+            ], footer: [
+              const SizedBox(height: 8),
               _GoButton('계속하기', game.resume),
+              const SizedBox(height: 12),
+              _LineButton('메뉴로', game.toMenu),
+              if (game.lesson == null && game.practice == null) ...[
+                const SizedBox(height: 8),
+                const Text('메뉴로 가면 이번 판은 기록되지 않아요.',
+                    style: TextStyle(fontSize: 13, color: muted), textAlign: TextAlign.center),
+              ],
             ]),
           Phase.over => game.lesson != null ? _lessonDoneCard() : _overCard(),
           _ => null,
@@ -632,32 +649,46 @@ class _GameScreenState extends State<GameScreen> {
               colors: [Color(0x3306121B), Color(0xB306121B)],
             ),
           ),
-          padding: const EdgeInsets.all(16),
+          // 강은 화면 끝까지 흐르고, 카드는 안드로이드 버튼 줄이나 아이폰 홈 막대에 가리지 않습니다.
+          padding: EdgeInsets.fromLTRB(16, 16, 16, math.max(16, MediaQuery.viewPaddingOf(context).bottom + 8)),
           alignment: Alignment.center,
-          child: SingleChildScrollView(child: card),
+          child: paper != null ? SingleChildScrollView(child: card) : card,
         );
       },
     );
   }
 
-  Widget _card(List<Widget> children) {
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 340),
-      padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
-      decoration: BoxDecoration(
-        color: const Color(0xEB0B2233),
-        border: Border.all(color: const Color(0x1FFFFFFF)),
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 50, offset: Offset(0, 20))],
-      ),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-    );
+  /// 가운데 카드. 화면이 낮으면 [children]만 위아래로 움직이고, 버튼([footer])은 늘 아래에 보입니다.
+  Widget _card(List<Widget> children, {List<Widget> footer = const []}) {
+    Widget column(List<Widget> c) =>
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: c);
+    return LayoutBuilder(builder: (_, box) {
+      // 분할 화면처럼 아주 낮으면 버튼까지 함께 움직입니다.
+      final tiny = box.maxHeight < 360;
+      return Container(
+        constraints: const BoxConstraints(maxWidth: 340),
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
+        decoration: BoxDecoration(
+          color: const Color(0xEB0B2233),
+          border: Border.all(color: const Color(0x1FFFFFFF)),
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 50, offset: Offset(0, 20))],
+        ),
+        child: column([
+          Flexible(child: SingleChildScrollView(child: column([...children, if (tiny) ...footer]))),
+          if (!tiny) ...footer,
+        ]),
+      );
+    });
   }
+
+  /// 메뉴 카드가 설명 세 줄까지 모두 보이는 높이.
+  static const _menuHeight = 674.0;
 
   /// 그림과 한 줄 설명.
   Widget _rule(CustomPainter icon, String text) => Container(
           margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(color: const Color(0x0DFFFFFF), borderRadius: BorderRadius.circular(12)),
           child: Row(children: [
             ClipRRect(borderRadius: BorderRadius.circular(6), child: CustomPaint(size: const Size(36, 36), painter: icon)),
@@ -666,26 +697,33 @@ class _GameScreenState extends State<GameScreen> {
           ]),
         );
 
-  Widget _menuCard() {
+  Widget _menuCard(double height) {
+    // 세 줄 설명은 튜토리얼에도 있으므로, 난이도까지 한눈에 들어오지 않는 낮은 화면에서는 뺍니다.
+    final rules = height >= (game.decoChoices.isEmpty ? _menuHeight : _menuHeight + 84);
     return _card([
-      Text('강물 등불', style: jua(44, cream), textAlign: TextAlign.center),
-      const SizedBox(height: 12),
+      // 아주 낮은 화면에서는 맨 위 줄에도 있는 제목을 뺍니다.
+      if (height >= _menuHeight - 170) ...[
+        Text('강물 등불', style: jua(44, cream), textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+      ],
       const Text('화면을 좌우로 끌어\n종이배를 움직이세요.',
           style: TextStyle(fontSize: 16, color: soft), textAlign: TextAlign.center),
-      const SizedBox(height: 14),
+      const SizedBox(height: 12),
       _LetterChip(game: game, letter: _shownLetter, onOpen: _openPaper),
       const SizedBox(height: 8),
-      _rule(const _RockIcon(), '바위·통나무 피하기 · 배 3척'),
-      _rule(const _LanternIcon(), '등불 연속 수집 ×2, ×3'),
-      _rule(const _GrazeIcon(), '아슬아슬 스치면 보너스'),
-      const SizedBox(height: 4),
+      if (rules) ...[
+        _rule(const _RockIcon(), '바위·통나무 피하기 · 배 3척'),
+        _rule(const _LanternIcon(), '등불 연속 수집 ×2, ×3'),
+        _rule(const _GrazeIcon(), '아슬아슬 스치면 보너스'),
+      ],
       _LevelPanel(game: game, art: art),
       if (game.decoChoices.isNotEmpty) _DecoPicker(game: game),
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
       const Text('난이도', style: TextStyle(fontSize: 14, color: muted)),
       const SizedBox(height: 6),
       _DiffPicker(game: game),
-      const SizedBox(height: 16),
+    ], footer: [
+      const SizedBox(height: 12),
       _GoButton('시작하기', _start),
       const SizedBox(height: 4),
       Wrap(alignment: WrapAlignment.spaceEvenly, children: [
@@ -799,6 +837,7 @@ class _GameScreenState extends State<GameScreen> {
         const SizedBox(height: 12),
         _RewardPanel(key: ObjectKey(r), reward: r, art: art, look: game.look.value),
       ],
+    ], footer: [
       const SizedBox(height: 16),
       _GoButton('다시 하기', _start, autofocus: true),
       const SizedBox(height: 12),

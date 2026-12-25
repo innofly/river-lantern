@@ -101,13 +101,16 @@ class LaunchArt {
 
 /// 강 풍경과 제목, 준비가 끝나면 나오는 안내 글. 화면을 가득 채우고, 가로로 넓은 창에서는 높이에 맞춥니다.
 class LaunchScreen extends StatefulWidget {
-  const LaunchScreen({super.key, this.art, this.ready = false});
+  const LaunchScreen({super.key, this.art, this.ready = false, this.failed = false});
 
   /// 읽지 못했으면 남색 배경과 안내 글만 보입니다.
   final LaunchArt? art;
 
   /// 누르면 바로 넘어갈 수 있는지.
   final bool ready;
+
+  /// 준비에 실패해, 누르면 다시 시도하는지.
+  final bool failed;
 
   /// 화면 크기에 맞춘 그림의 배율(그림은 늘 화면 가운데에 놓입니다).
   static double scaleFor(Size s) {
@@ -165,9 +168,9 @@ class _LaunchScreenState extends State<LaunchScreen> with SingleTickerProviderSt
             right: 16,
             top: size.height / 2 + (1322 - launchSize.height / 2) * LaunchScreen.scaleFor(size),
             child: AnimatedOpacity(
-              opacity: widget.ready ? 1 : 0,
+              opacity: widget.ready || widget.failed ? 1 : 0,
               duration: const Duration(milliseconds: 500),
-              child: _Prompt(_time, (size.height * .0246).clamp(18, 34).toDouble()),
+              child: _Prompt(widget.failed ? '준비하지 못했어요\n화면을 눌러 다시 시도하세요' : '화면을 눌러 시작하세요', _time, (size.height * .0246).clamp(18, 34).toDouble()),
             ),
           ),
         ]);
@@ -178,7 +181,8 @@ class _LaunchScreenState extends State<LaunchScreen> with SingleTickerProviderSt
 
 /// "화면을 눌러 시작하세요". 천천히 밝아졌다 어두워집니다.
 class _Prompt extends StatelessWidget {
-  const _Prompt(this.time, this.fontSize);
+  const _Prompt(this.text, this.time, this.fontSize);
+  final String text;
   final ValueNotifier<double> time;
   final double fontSize;
 
@@ -187,7 +191,7 @@ class _Prompt extends StatelessWidget {
         valueListenable: time,
         builder: (_, t, child) => Opacity(opacity: .82 + .18 * math.cos(t * 2 * math.pi / 2.4), child: child),
         child: Text(
-          '화면을 눌러 시작하세요',
+          text,
           textAlign: TextAlign.center,
           textScaler: TextScaler.noScaling,
           style: TextStyle(
@@ -293,6 +297,9 @@ class _LaunchGateState extends State<LaunchGate> {
   /// 준비가 끝나기 전에 눌러도 기억해 두었다가, 끝나는 대로 넘어갑니다.
   bool _tapped = false, _gone = false;
 
+  /// 준비에 실패했는지(저장 기록을 읽지 못함). 누르면 다시 시도합니다.
+  bool _failed = false;
+
   bool get _leaving => _tapped && _app != null;
 
   @override
@@ -302,12 +309,25 @@ class _LaunchGateState extends State<LaunchGate> {
   }
 
   Future<void> _prepare() async {
-    final app = await widget.load();
-    if (mounted) setState(() => _app = app);
+    try {
+      final app = await widget.load();
+      if (mounted) setState(() => _app = app);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _failed = true;
+        _tapped = false;
+      });
+    }
   }
 
   void _tap() {
     if (_tapped) return;
+    if (_failed) {
+      setState(() => _failed = false);
+      _prepare();
+      return;
+    }
     // 준비가 끝나기 전에는 진동 설정을 아직 읽지 못했으므로 울리지 않습니다.
     if (_app != null) Haptics.tick();
     setState(() => _tapped = true);
@@ -348,13 +368,17 @@ class _LaunchGateState extends State<LaunchGate> {
                   onKeyEvent: _onKey,
                   child: Semantics(
                     button: true,
-                    label: _app == null ? '강물 등불. 준비하고 있어요' : '강물 등불. 화면을 눌러 시작하세요',
+                    label: _failed
+                        ? '강물 등불. 준비하지 못했어요. 화면을 눌러 다시 시도하세요'
+                        : _app == null
+                        ? '강물 등불. 준비하고 있어요'
+                        : '강물 등불. 화면을 눌러 시작하세요',
                     onTap: _tap,
                     excludeSemantics: true,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: _tap,
-                      child: LaunchScreen(art: widget.art, ready: _app != null && !_tapped),
+                      child: LaunchScreen(art: widget.art, ready: _app != null && !_tapped, failed: _failed),
                     ),
                   ),
                 ),
