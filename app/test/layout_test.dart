@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flame/game.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +24,36 @@ const screens = {
   '갤럭시 Z 폴드 펼침': Size(673, 841),
   '갤럭시 탭': Size(800, 1280),
 };
+
+/// 앱에서 직접 그리는 그림들의 이름.
+final _painters = RegExp(r'class (_\w+) extends CustomPainter')
+    .allMatches(File('lib/main.dart').readAsStringSync())
+    .map((m) => m[1])
+    .toSet();
+
+/// 화면에 있는 작은 그림 가운데 제 칸을 벗어나 옆의 글자를 가리는 것. 은은한 빛은 넘쳐도 됩니다.
+Future<Set<String>> spilled(WidgetTester tester) async {
+  const m = 60;
+  final out = <String>{};
+  for (final e in find.byType(CustomPaint).evaluate()) {
+    final painter = (e.widget as CustomPaint).painter;
+    final size = e.size;
+    if (painter == null || size == null || !_painters.contains('${painter.runtimeType}')) continue;
+    final w = size.width.ceil() + 2 * m, h = size.height.ceil() + 2 * m;
+    final rec = ui.PictureRecorder();
+    painter.paint(ui.Canvas(rec)..translate(m * 1.0, m * 1.0), size);
+    final d = await tester.runAsync(() async => (await (await rec.endRecording().toImage(w, h)).toByteData())!);
+    var over = 0;
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final inside = x >= m - 3 && x < m + size.width + 3 && y >= m - 3 && y < m + size.height + 3;
+        if (!inside && d!.getUint8((y * w + x) * 4 + 3) > 110) over++;
+      }
+    }
+    if (over > 0) out.add('${painter.runtimeType} $size: $over px');
+  }
+  return out;
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -48,6 +81,10 @@ void main() {
         Future<void> check(String screen) async {
           await tester.pump(const Duration(milliseconds: 100));
           expect(tester.takeException(), isNull, reason: '$name 의 $screen 화면에서 레이아웃 오류');
+          // 그림은 화면 크기와 상관없이 같으므로 한 가지 크기에서만 봅니다.
+          if (name == '갤럭시 S24' && scale == 1 && withArt) {
+            expect(await spilled(tester), isEmpty, reason: '$screen 화면에서 그림이 칸을 벗어남');
+          }
         }
 
         Future<void> tap(String text) async {

@@ -2456,7 +2456,7 @@ class _ChimeHead extends CustomPainter {
   const _ChimeHead();
 
   @override
-  void paint(Canvas c, Size s) => drawHangingBell(c, s.width / 2, 0, 0, 1, r: s.height * .19, fish: true);
+  void paint(Canvas c, Size s) => drawHangingBell(c, s.width / 2, 0, 0, 1, r: s.height * .165, fish: true);
 
   @override
   bool shouldRepaint(_ChimeHead old) => false;
@@ -2468,10 +2468,8 @@ class _ChimeIcon extends CustomPainter {
 
   @override
   void paint(Canvas c, Size s) {
-    c.save();
-    c.scale(s.height / 48);
-    drawChimeEave(c, 24, 14, 70, .12, true);
-    c.restore();
+    // 강가의 처마 그림(drawChimeEave)은 이 칸보다 커서 옆 글자를 가립니다. 풍경만 그립니다.
+    drawHangingBell(c, s.width / 2, 0, .1, 1, r: s.height * .16, fish: true, glow: .35);
   }
 
   @override
