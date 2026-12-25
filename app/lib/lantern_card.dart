@@ -8,8 +8,11 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'card_file_web.dart' if (dart.library.io) 'card_file_io.dart';
 import 'launch.dart';
 import 'paint.dart';
+
+export 'card_file_web.dart' if (dart.library.io) 'card_file_io.dart';
 
 /// 준비된 문구. 상대에게 바라는 것이 없는 말로만 씁니다. 줄바꿈은 엽서 그림에서의 줄입니다.
 const cardPhrases = [
@@ -31,8 +34,9 @@ typedef CardSender = Future<CardSent> Function(Uint8List png, Rect origin);
 
 /// 휴대폰의 공유 창을 엽니다. [origin]은 아이패드에서 공유 창이 붙을 버튼의 자리입니다.
 Future<CardSent> shareCard(Uint8List png, Rect origin) async {
+  final file = await cardFile(png);
   ShareParams params({required bool download}) => ShareParams(
-        files: [XFile.fromData(png, mimeType: 'image/png', name: 'river-lantern.png')],
+        files: [file],
         fileNameOverrides: const ['river-lantern.png'],
         sharePositionOrigin: origin,
         downloadFallbackEnabled: download,

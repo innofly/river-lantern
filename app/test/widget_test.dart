@@ -44,6 +44,9 @@ class FakeAmbient implements Ambient {
   int rewinds = 0;
   @override
   Future<void> rewind() async => rewinds++;
+  bool disposed = false;
+  @override
+  Future<void> dispose() async => disposed = true;
 }
 
 class FakeSfx extends Sfx {
@@ -319,20 +322,25 @@ void main() {
 
   group('판정 일관성', () {
     test('화면 갱신 빈도(20·30·60·120Hz)가 달라도 같은 입력이면 결과가 같다', () async {
+      // 부딪히며 가는 판과, 부딪히지 않고 세 구간을 모두 지나는 판
+      for (final (safe, secs) in [(false, 60), (true, 180)]) {
       final results = <int, String>{};
       for (final fps in [20, 30, 60, 120]) {
         final game = await makeGame(seed: 7);
         game.start();
+        if (safe) game.inv = 1e9;
         // 1초마다 배를 다른 곳으로 보냅니다. 화면 끝까지 한 번에 크게 옮기는 입력도 섞었습니다.
         const targets = [.05, .95, .5, .3, .8, .1, .6, .9, .2, .7];
-        for (var i = 0; i < 60 * fps; i++) {
+        for (var i = 0; i < secs * fps; i++) {
           if (i % fps == 0) game.aim(game.W * targets[(i ~/ fps) % targets.length]);
           game.update(1 / fps);
         }
         results[fps] = 'phase=${game.phase.value} lives=${game.lives.value} score=${game.score.value} '
             'got=${game.got} maxChain=${game.maxChain} grazes=${game.grazes} dist=${game.dist.toStringAsFixed(6)}';
+        if (safe) expect(game.secIdx, greaterThanOrEqualTo(2));
       }
       expect(results.values.toSet(), hasLength(1), reason: results.toString());
+      }
     });
 
     test('초당 20번만 그려도 게임 속 시간은 실제 시간대로 흐른다', () async {

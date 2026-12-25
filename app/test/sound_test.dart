@@ -44,7 +44,7 @@ void main() {
     run((a, s) {
       final moon = song(s, ThemeId.moonlight);
       expect(s.opened.length, 1, reason: '필요한 곡만 읽음');
-      expect((moon.paused, moon.volume), (false, -1.0));
+      expect((moon.paused, moon.volume), (false, 0.0));
       a.elapse(second);
       final mid = moon.volume;
       a.elapse(second * 3);

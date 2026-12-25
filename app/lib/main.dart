@@ -27,7 +27,7 @@ const cream = Color(0xFFFFE2A8);
 const soft = Color(0xFFCFDBE3);
 const muted = Color(0xFF8FA6B5);
 
-TextStyle jua(double size, [Color color = ink]) => TextStyle(fontFamily: 'Jua', fontSize: size, height: 1.05, color: color);
+TextStyle jua(double size, [Color color = ink]) => TextStyle(fontFamily: 'Jua', fontFamilyFallback: const ['GowunDodum'], fontSize: size, height: 1.05, color: color);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -90,7 +90,7 @@ class GameScreen extends StatefulWidget {
 }
 
 class _GameScreenState extends State<GameScreen> {
-  late final Sfx sfx = widget.sfx ?? Sfx(music: widget.store.music, effects: widget.store.effects);
+  late final Sfx sfx = widget.sfx ?? Sfx(music: widget.store.music, effects: widget.store.effects, before: widget.store.soundBefore);
   late final RiverGame game = RiverGame(widget.store, sfx, art: widget.art, firstLesson: widget.firstLesson);
   Art? get art => widget.art;
   late final AppLifecycleListener _life;
@@ -133,6 +133,12 @@ class _GameScreenState extends State<GameScreen> {
       onShow: () => sfx.setHidden(false),
       onResume: sfx.wake,
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    game.reduceMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   @override
@@ -216,7 +222,8 @@ class _GameScreenState extends State<GameScreen> {
   void _saveSound() {
     widget.store
       ..music = sfx.music
-      ..effects = sfx.effects;
+      ..effects = sfx.effects
+      ..soundBefore = sfx.before;
     _mute.value = sfx.muted;
   }
 
@@ -292,14 +299,14 @@ class _GameScreenState extends State<GameScreen> {
     return left || right ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
-  /// Android 뒤로 가기: 플레이 중이면 일시정지, 일시정지 중이면 메뉴로, 메뉴에서는 앱 종료.
+  /// Android 뒤로 가기: 플레이 중이면 일시정지, 일시정지 중이거나 판이 끝났으면 메뉴로, 메뉴에서는 앱 종료.
   void _onBack(bool didPop, Object? _) {
     if (didPop) return;
     if (_paper.value != null) return _closePaper();
     switch (game.phase.value) {
       case Phase.play:
         game.pause();
-      case Phase.pause:
+      case Phase.pause || Phase.over:
         game.toMenu();
       default:
         break;
@@ -311,7 +318,7 @@ class _GameScreenState extends State<GameScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([game.phase, _paper]),
       builder: (_, child) => PopScope(
-        canPop: _paper.value == null && (game.phase.value == Phase.menu || game.phase.value == Phase.over),
+        canPop: _paper.value == null && game.phase.value == Phase.menu,
         onPopInvokedWithResult: _onBack,
         child: child!,
       ),
@@ -389,7 +396,7 @@ class _GameScreenState extends State<GameScreen> {
             ]),
           ),
         ),
-        const SizedBox(width: 10),
+        SizedBox(width: art == null ? 10 : 7),
         ValueListenableBuilder(
           valueListenable: _mute,
           builder: (_, m, _) => _IconBox(
@@ -401,7 +408,7 @@ class _GameScreenState extends State<GameScreen> {
             onTap: _toggleMute,
           ),
         ),
-        const SizedBox(width: 8),
+        SizedBox(width: art == null ? 8 : 2),
         ValueListenableBuilder(
           valueListenable: game.phase,
           builder: (_, p, _) => _IconBox(
@@ -417,7 +424,7 @@ class _GameScreenState extends State<GameScreen> {
 
     final a = art;
     if (a == null) {
-      return Container(color: deep, padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: row);
+      return Container(color: deep, padding: const EdgeInsets.fromLTRB(16, 6, 16, 6), child: row);
     }
     // 테마 그림: 구간 수면 색 바탕 위에 반투명 점수판. 구간이 바뀌면 천천히 바뀝니다.
     return ValueListenableBuilder(
@@ -433,7 +440,7 @@ class _GameScreenState extends State<GameScreen> {
         look: game.look,
         name: 'hud',
         slice: const Rect.fromLTRB(60, 60, 1500, 132),
-        child: Padding(padding: const EdgeInsets.fromLTRB(12, 4, 8, 4), child: row),
+        child: Padding(padding: const EdgeInsets.fromLTRB(12, 1, 5, 1), child: row),
       ),
     );
   }
@@ -560,7 +567,7 @@ class _GameScreenState extends State<GameScreen> {
               style: TextButton.styleFrom(
                 foregroundColor: ink,
                 backgroundColor: const Color(0xB306121B),
-                minimumSize: const Size(48, 40),
+                minimumSize: const Size(48, 48),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
@@ -850,6 +857,12 @@ class _GameScreenState extends State<GameScreen> {
   }
 }
 
+/// 이름 뒤에 받침에 맞는 '을/를'을 붙입니다.
+String withObject(String name) {
+  final c = name.codeUnitAt(name.length - 1);
+  return (c - 0xAC00) % 28 == 0 ? '$name를' : '$name을';
+}
+
 /// 12345 → '12,345'
 String withCommas(int n) => '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
 
@@ -1024,23 +1037,30 @@ class _IconBox extends StatelessWidget {
         child: Semantics(
           button: true,
           label: label,
+          // 보이는 판은 42px, 누를 수 있는 자리는 48px입니다.
           child: SizedBox(
-            width: 42,
-            height: 42,
-            child: _ThemedPanel(
-              art: a,
-              look: lk,
-              name: 'button',
-              slice: const Rect.fromLTRB(48, 48, 112, 112),
-              child: Material(
+            width: 48,
+            height: 48,
+            child: Stack(fit: StackFit.expand, children: [
+              Padding(
+                padding: const EdgeInsets.all(3),
+                child: _ThemedPanel(
+                  art: a,
+                  look: lk,
+                  name: 'button',
+                  slice: const Rect.fromLTRB(48, 48, 112, 112),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+              Material(
                 type: MaterialType.transparency,
                 child: InkWell(
                   onTap: onTap,
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(13),
                   child: Center(child: RawImage(image: img, width: 24, height: 24, filterQuality: FilterQuality.medium)),
                 ),
               ),
-            ),
+            ]),
           ),
         ),
       );
@@ -1056,7 +1076,7 @@ class _IconBox extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
-          child: SizedBox(width: 44, height: 44, child: Icon(icon, color: ink, size: 24, semanticLabel: label)),
+          child: SizedBox(width: 48, height: 48, child: Icon(icon, color: ink, size: 24, semanticLabel: label)),
         ),
       ),
     );
@@ -1390,7 +1410,7 @@ class _RewardPanel extends StatelessWidget {
       label: [
         '경험치 ${r.gain} 획득',
         if (r.leveledUp) '레벨 업, 레벨 ${r.levelAfter}' else '레벨 ${r.levelAfter}',
-        if (boat != null) '새 배 ${boat.name}을 얻었어요',
+        if (boat != null) '새 배 ${withObject(boat.name)} 얻었어요',
       ].join('. '),
       excludeSemantics: true,
       child: TweenAnimationBuilder<double>(
@@ -1503,6 +1523,9 @@ extension on _GameScreenState {
             : null;
     Widget body(String text) =>
         Text(keepAll(text), semanticsLabel: text, style: const TextStyle(fontSize: 16, height: 1.65, color: paperInk));
+    final progress = done
+        ? '${l.doneText}. 다음 출발 때 답장이 와요.'
+        : '${l.howTo}  (${game.progressOf(i).value}/${l.goal})';
     final label = Text(reply ? '답장이 왔어요' : '강변 우체국', style: const TextStyle(fontSize: 13, color: paperSoft));
     final letter = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (head != null) ...[
@@ -1575,10 +1598,7 @@ extension on _GameScreenState {
               painter: letterProgress(i, game.progressOf(i).value.toDouble(), onPaper: true, lamps: game.lamps.value)),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-                keepAll(done
-                    ? '${l.doneText}. 다음 출발 때 답장이 와요.'
-                    : '${l.howTo}  (${game.progressOf(i).value}/${l.goal})'),
+            child: Text(keepAll(progress), semanticsLabel: progress,
                 style: const TextStyle(fontSize: 14, height: 1.4, color: paperInk)),
           ),
         ]),
@@ -2224,7 +2244,7 @@ class _DecoPicker extends StatelessWidget {
                 customBorder: const StadiumBorder(),
                 onTap: () => game.setDeco(value),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 40),
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [

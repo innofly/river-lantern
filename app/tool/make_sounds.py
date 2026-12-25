@@ -131,21 +131,10 @@ tone(s, 1047, 0.25, 'triangle', 0.15, 0.08)
 tone(s, 1568, 0.22, 'sine', 0.05, 0.08)
 save('combo.wav', s)
 
-# 강물 소리: 저역 통과 브라운 노이즈, 끝과 처음을 교차 페이드해 끊김 없이 반복
-n = SR * 4
-b = 0.0
-raw = []
-for _ in range(n + SR // 2):
-    b = (b + 0.02 * (random.random() * 2 - 1)) / 1.02
-    raw.append(b * 3.5)
-raw = lowpass(raw, 700)
-fade = SR // 2
-loop = raw[:n]
-for i in range(fade):
-    k = i / fade
-    loop[i] = raw[n + i] * (1 - k) + raw[i] * k
-peak = max(abs(v) for v in loop) or 1
-save('river.wav', [v / peak * 0.5 for v in loop])
+# 강물 소리는 tool/make_music.py에서 길게 만듭니다. 뒤에 나오는 소리의 난수 순서가 바뀌지 않게 쓰던 만큼만 넘깁니다.
+for _ in range(SR * 4 + SR // 2):
+    random.random()
+
 # 레벨 업: 위로 오르는 다섯 음 + 맑은 여운. 강물 소리 뒤에 만들어 다른 소리의 난수 순서를 바꾸지 않음
 s = buf(1.3)
 for i, f in enumerate([523, 659, 784, 1047, 1319]):

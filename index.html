@@ -416,7 +416,7 @@ function gameOver(){
   show('over');hud();
   setTimeout(()=>$('retry').focus({preventScroll:true}),50);
 }
-function pause(){if(state!=='play')return;state='pause';show('paused');if(ac)ac.suspend().catch(()=>{});}
+function pause(){if(state!=='play')return;state='pause';keys.l=keys.r=false;show('paused');if(ac)ac.suspend().catch(()=>{});}
 function resume(){if(state!=='pause')return;state='play';show(null);last=performance.now();audioInit();}
 function setDiff(d){if(!DIFF[d])return;diff=d;D=DIFF[d];best=bests[d];store.set(KEY+'-diff',d);const r=$('d-'+d);if(r)r.checked=true;hud();}
 
@@ -431,10 +431,16 @@ function loop(now){
 function aim(e){if(state!=='play')return;const r=stage.getBoundingClientRect();boat.tx=clamp(e.clientX-r.left,bank+22,W-bank-22);}
 stage.addEventListener('pointerdown',e=>{if(e.target===cv){aim(e);try{cv.setPointerCapture(e.pointerId)}catch(_){}}});
 stage.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons||e.pressure>0)aim(e);});
+// 일시정지 중에는 소리 장치를 깨우지 않습니다. 계속하기를 누르면 다시 납니다.
+function toggleMute(){if(state!=='pause')audioInit();setMute(!muted);}
 addEventListener('keydown',e=>{
-  if(e.key==='m'){audioInit();setMute(!muted);}
-  if(e.key==='ArrowLeft'||e.key==='a'){keys.l=true;e.preventDefault();}
-  if(e.key==='ArrowRight'||e.key==='d'){keys.r=true;e.preventDefault();}
+  // 브라우저 단축키(Ctrl+A 등)와 메뉴의 방향키(난이도 고르기)는 건드리지 않습니다.
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.key==='m')toggleMute();
+  if(state==='play'){
+    if(e.key==='ArrowLeft'||e.key==='a'){keys.l=true;e.preventDefault();}
+    if(e.key==='ArrowRight'||e.key==='d'){keys.r=true;e.preventDefault();}
+  }
   if(e.key==='Escape'||e.key==='p'){state==='play'?pause():resume();}
 });
 addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.l=false;if(e.key==='ArrowRight'||e.key==='d')keys.r=false;});
@@ -442,7 +448,7 @@ $('start').addEventListener('click',start);
 $('retry').addEventListener('click',start);
 $('resume').addEventListener('click',resume);
 $('pauseBtn').addEventListener('click',()=>state==='play'?pause():resume());
-$('muteBtn').addEventListener('click',()=>{audioInit();setMute(!muted);});
+$('muteBtn').addEventListener('click',toggleMute);
 $('toMenu').addEventListener('click',()=>{show('menu');setTimeout(()=>$('start').focus({preventScroll:true}),50);});
 for(const d in DIFF)$('d-'+d).addEventListener('change',e=>e.target.checked&&setDiff(d));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});

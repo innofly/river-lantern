@@ -105,6 +105,7 @@ class Scene {
     if (fade) _water(c, g, from, 1 - k);
     _waterFx(c, g, to, fade ? k : 1);
     if (fade) _waterFx(c, g, from, 1 - k);
+    _waterEdge(c, g, _fill.color);
     _glints(c, g, fade ? Color.lerp(from.glint, to.glint, k)! : to.glint);
     _ripples(c, g);
 
@@ -147,7 +148,7 @@ class Scene {
     if (a <= 0) return;
     final img = art.of(t, 'water');
     final rw = g.W - 2 * g.bank;
-    final w = math.min(g.W, rw + 160);
+    final w = math.min(g.W, rw + 2 * _waterOver);
     final th = w * _aspect(img);
     final x0 = (g.W - w) / 2;
     _p.color = _white(a);
@@ -156,6 +157,20 @@ class Scene {
       c.drawImageRect(img, _full(img), Rect.fromLTWH(x0, y, w, th + .5), _p);
     }
   }
+
+  /// 넓은 화면(폴더블, 태블릿)에서 수면 그림이 끝나는 곳을 강둑 색으로 서서히 덮어, 곧은 경계선이 보이지 않게 합니다.
+  void _waterEdge(Canvas c, RiverGame g, Color bank) {
+    final x = g.bank - _waterOver;
+    if (x <= 0) return;
+    final clear = bank.withValues(alpha: 0);
+    for (final (from, to) in [(x - 1, x + _waterOver), (g.W - x + 1, g.W - x - _waterOver)]) {
+      c.drawRect(Rect.fromLTRB(math.min(from, to), 0, math.max(from, to), g.H),
+          Paint()..shader = Gradient.linear(Offset(from, 0), Offset(to, 0), [bank, bank, clear], const [0, .03, 1]));
+    }
+  }
+
+  /// 수면 그림이 강둑 아래로 더 깔리는 폭(한쪽).
+  static const _waterOver = 80.0;
 
   /// 테마마다 다른 수면 효과.
   void _waterFx(Canvas c, RiverGame g, RiverTheme t, double a) {
@@ -446,6 +461,8 @@ class Scene {
     final key = g.chain * 10 + g.mult;
     if (key != _chainKey) {
       _chainKey = key;
+      _chainBig?.dispose();
+      _chainSmall?.dispose();
       _chainBig = TextPainter(
         text: TextSpan(
             text: '연속 ${g.chain}',
@@ -455,7 +472,7 @@ class Scene {
       _chainSmall = TextPainter(
         text: TextSpan(
             text: g.mult > 1 ? '점수 ×${g.mult}' : '5개면 ×2',
-            style: const TextStyle(fontFamily: 'Jua', fontSize: 13, color: Color(0xFFFFECC7))),
+            style: const TextStyle(fontFamily: 'Jua', fontFamilyFallback: ['GowunDodum'], fontSize: 13, color: Color(0xFFFFECC7))),
         textDirection: TextDirection.ltr,
       )..layout();
     }

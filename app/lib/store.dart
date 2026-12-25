@@ -81,6 +81,13 @@ class Store {
   set music(bool v) => _p.setBool('river-lantern-music', v);
   bool get effects => _p.getBool('river-lantern-effects') ?? !_oldMute;
   set effects(bool v) => _p.setBool('river-lantern-effects', v);
+  /// 스피커 버튼으로 모두 끄기 전의 (배경음, 효과음). 앱을 다시 켜도 버튼을 누르면 이대로 돌아옵니다.
+  (bool, bool) get soundBefore {
+    final v = _p.getInt('river-lantern-sound-before') ?? 3;
+    return (v & 1 != 0, v & 2 != 0);
+  }
+
+  set soundBefore((bool, bool) v) => _p.setInt('river-lantern-sound-before', (v.$1 ? 1 : 0) | (v.$2 ? 2 : 0));
   bool get haptics => _p.getBool('river-lantern-haptics') ?? true;
   set haptics(bool v) => _p.setBool('river-lantern-haptics', v);
   bool get _oldMute => _p.getBool('$_key-mute') ?? false;

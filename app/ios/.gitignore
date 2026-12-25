@@ -32,3 +32,9 @@ Runner/GeneratedPluginRegistrant.*
 !default.mode2v3
 !default.pbxuser
 !default.perspectivev3
+
+# 서명에 쓰는 비밀 파일
+*.p12
+*.p8
+*.cer
+*.mobileprovision

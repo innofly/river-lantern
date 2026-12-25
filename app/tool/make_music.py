@@ -1,7 +1,7 @@
 """구간별 배경음악을 만듭니다. 모두 코드로 합성한 소리라 외부 음원과 저작권 문제가 없습니다.
 
 실행: python3 tool/make_music.py  (app 폴더에서, numpy와 ffmpeg 필요)
-결과: assets/audio/music/{moonlight,hanji,festival}.mp3
+결과: assets/audio/music/{moonlight,hanji,festival,river}.mp3
 
 음은 도·레·미·솔·라만 씁니다. 등불을 모으는 소리(make_sounds.py의 NOTES)와 같은 음계라, 언제 모아도 음악과 어울립니다.
 곡의 처음과 끝은 조용히 비워 둡니다. 그 사이를 강물 소리가 이어 주므로 반복되는 자리가 튀지 않습니다.
@@ -186,10 +186,23 @@ def even(x):
     return x * np.minimum(1, (env / ref) ** -.65)
 
 
-def save(name, x):
+def save(name, x, mono=False):
     os.makedirs(OUT, exist_ok=True)
-    x = even(x)
-    # 세 곡의 크기를 맞춥니다(소리가 나는 부분의 평균 -24dBFS, 순간 최대 -3dBFS 이하).
+    x = x if mono else level(even(x))
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, 'x.wav')
+        with wave.open(p, 'wb') as w:
+            w.setnchannels(2)
+            w.setsampwidth(2)
+            w.setframerate(SR)
+            w.writeframes((x.T * 32767).astype('<i2').tobytes())
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', p, '-c:a', 'libmp3lame', '-b:a', '64k' if mono else '96k',
+                        '-ac', '1' if mono else '2', '-map_metadata', '-1', os.path.join(OUT, name + '.mp3')], check=True)
+    print(f'{name}: {x.shape[1] / SR:.1f}초, 최대 {20 * np.log10(np.abs(x).max()):.1f}dBFS')
+
+
+def level(x):
+    """세 곡의 크기를 맞춥니다(소리가 나는 부분의 평균 -24dBFS, 순간 최대 -3dBFS 이하)."""
     power = np.concatenate(([0], np.cumsum(np.mean(x ** 2, axis=0))))
     half = SR // 2
     frame = np.sqrt((power[half:] - power[:-half])[:: SR // 4] / half)
@@ -198,18 +211,33 @@ def save(name, x):
     peak = np.abs(x).max()
     if peak > .7:
         x = x * .7 / peak
-    with tempfile.TemporaryDirectory() as d:
-        p = os.path.join(d, 'x.wav')
-        with wave.open(p, 'wb') as w:
-            w.setnchannels(2)
-            w.setsampwidth(2)
-            w.setframerate(SR)
-            w.writeframes((x.T * 32767).astype('<i2').tobytes())
-        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', p, '-c:a', 'libmp3lame', '-b:a', '96k', '-map_metadata', '-1',
-                        os.path.join(OUT, name + '.mp3')], check=True)
-    print(f'{name}: {x.shape[1] / SR:.1f}초, 최대 {20 * np.log10(np.abs(x).max()):.1f}dBFS')
+    return x
 
 
-songs = {'moonlight': moonlight, 'hanji': hanji, 'festival': festival}
-for n in sys.argv[1:] or songs:
-    save(n, songs[n]())
+def river():
+    """강물 소리 40초: 낮게 거른 잡음이 느린 물결처럼 커졌다 작아집니다. 처음과 끝은 잦아들어 반복되는 자리가 튀지 않습니다."""
+    n = SR * 40
+    noise = np.random.default_rng(11).uniform(-.02, .02, n)
+    # 브라운 잡음(1/1.02씩 잦아드는 누적)과 700Hz 저역 통과를 한 번에 겁니다.
+    rc = 1 / (2 * np.pi * 700)
+    a = (1 / SR) / (rc + 1 / SR)
+    x, b, y = np.empty(n), 0.0, 0.0
+    for i, v in enumerate(noise.tolist()):
+        b = (b + v) / 1.02
+        y += a * (b - y)
+        x[i] = y
+    t = np.arange(n) / SR
+    x *= 1 + .22 * np.sin(2 * np.pi * t / 9.1) + .12 * np.sin(2 * np.pi * t / 5.3 + 1)
+    edge = np.clip(np.minimum(t, t[-1] - t) / 2.2, 0, 1)
+    x *= .5 - .5 * np.cos(np.pi * edge)
+    # 예전 4초짜리 강물 소리와 같은 크기(-20.4dBFS)로 맞춥니다.
+    mid = x[4 * SR:-4 * SR]
+    x *= 10 ** (RIVER_DB / 20) / np.sqrt(np.mean(mid ** 2))
+    return np.stack([x, x])
+
+
+RIVER_DB = -20.0
+songs = {'moonlight': moonlight, 'hanji': hanji, 'festival': festival, 'river': river}
+if __name__ == '__main__':
+    for n in sys.argv[1:] or songs:
+        save(n, songs[n](), mono=n == 'river')

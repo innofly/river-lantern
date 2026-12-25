@@ -1,0 +1,17 @@
+# 운영체제와 편집기
+.DS_Store
+Thumbs.db
+.idea/
+
+# 비밀 파일(서명 키, 환경 변수)
+*.jks
+*.keystore
+key.properties
+*.p12
+*.p8
+*.mobileprovision
+.env
+.env.*
+
+# 파이썬
+__pycache__/

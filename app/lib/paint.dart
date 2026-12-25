@@ -382,7 +382,7 @@ void drawChainBadge(Canvas c, double w, int chain, int mult, double left) {
   final small = TextPainter(
     text: TextSpan(
         text: mult > 1 ? '점수 ×$mult' : '5개면 ×2',
-        style: const TextStyle(fontFamily: 'Jua', fontSize: 13, color: Color(0xFFCFDBE3))),
+        style: const TextStyle(fontFamily: 'Jua', fontFamilyFallback: ['GowunDodum'], fontSize: 13, color: Color(0xFFCFDBE3))),
     textDirection: TextDirection.ltr,
   )..layout();
   final bw = math.max(big.width, small.width) + 20;
@@ -390,6 +390,8 @@ void drawChainBadge(Canvas c, double w, int chain, int mult, double left) {
   c.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(12)), Paint()..color = const Color(0xB306121B));
   big.paint(c, Offset(box.center.dx - big.width / 2, box.top + 5));
   small.paint(c, Offset(box.center.dx - small.width / 2, box.top + 5 + big.height));
+  big.dispose();
+  small.dispose();
   final bar = Rect.fromLTWH(box.left + 8, box.bottom - 6, (bw - 16) * left.clamp(0, 1), 3);
   c.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(2)), Paint()..color = const Color(0xFFFFB84D));
 }

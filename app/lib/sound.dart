@@ -11,6 +11,7 @@ abstract class Ambient {
 
   /// 처음부터 다시.
   Future<void> rewind();
+  Future<void> dispose();
 }
 
 class _PlayerAmbient implements Ambient {
@@ -25,6 +26,8 @@ class _PlayerAmbient implements Ambient {
   Future<void> setVolume(double volume) => _p.setVolume(volume);
   @override
   Future<void> rewind() => _p.seek(Duration.zero);
+  @override
+  Future<void> dispose() => _p.dispose();
 }
 
 /// 아이폰의 무음 스위치를 따르고, 듣고 있던 음악이나 팟캐스트를 끊지 않습니다.
@@ -50,7 +53,7 @@ class _Track {
 
 /// 효과음과 배경음(강물 소리, 구간별 음악). 소리 파일은 tool/make_sounds.py와 tool/make_music.py로 만듭니다.
 class Sfx {
-  Sfx({bool muted = false, bool? music, bool? effects})
+  Sfx({bool muted = false, bool? music, bool? effects, this._before = (true, true)})
       : _music = music ?? !muted,
         _effects = effects ?? !muted;
 
@@ -64,7 +67,8 @@ class Sfx {
   bool get muted => !_music && !_effects;
 
   /// 스피커 버튼으로 끄기 전의 설정. 다시 누르면 이대로 돌아옵니다.
-  (bool, bool) _before = (true, true);
+  (bool, bool) _before;
+  (bool, bool) get before => _before;
 
   bool _started = false;
   Future<void>? _loading;
@@ -78,8 +82,11 @@ class Sfx {
   static const crossfade = 3.0;
   static const _step = Duration(milliseconds: 100);
 
+  /// 강물 소리. 반복되는 자리는 물결이 잦아드는 순간이라 튀지 않습니다.
+  static const river = 'music/river.mp3';
+
   static const files = [
-    'start.wav', 'hit.wav', 'over.wav', 'best.wav', 'river.wav',
+    'start.wav', 'hit.wav', 'over.wav', 'best.wav',
     'graze.wav', 'section.wav', 'combo.wav', 'levelup.wav', 'horn.wav', 'star.wav',
     'bell1.wav', 'bell2.wav', 'bell3.wav', 'chime.wav', 'lamp.wav',
     'coin0.wav', 'coin1.wav', 'coin2.wav', 'coin3.wav',
@@ -110,6 +117,7 @@ class Sfx {
     try {
       await preload();
       final a = await openAmbient(_volume);
+      if (_disposed) return _safe(a.dispose());
       _ambient = a;
       // 불러오는 동안 바뀐 설정과 일시정지 상태를 다시 맞춥니다.
       await a.setVolume(_volume);
@@ -135,7 +143,7 @@ class Sfx {
   Future<Ambient> openAmbient(double volume) async {
     final p = _newPlayer();
     await p.setReleaseMode(ReleaseMode.loop);
-    await p.play(AssetSource('river.wav'), volume: volume, ctx: _context, mode: PlayerMode.lowLatency);
+    await p.play(AssetSource(river), volume: volume, ctx: _context);
     return _PlayerAmbient(p);
   }
 
@@ -172,7 +180,7 @@ class Sfx {
 
   void setMusic(bool on) {
     _music = on;
-    _ambient?.setVolume(_volume);
+    _safe(_ambient?.setVolume(_volume));
     _syncMusic();
   }
 
@@ -206,7 +214,7 @@ class Sfx {
   void wake() {
     if (_audible) {
       for (final t in _tracks) {
-        if (t.playing) t.player!.resume();
+        if (t.playing) _resume(t);
       }
     }
     _syncAll();
@@ -222,12 +230,28 @@ class Sfx {
   void dispose() {
     [..._effectPlayers.keys].forEach(_drop);
     _fader?.cancel();
-    _hidden = true;
-    _syncAll();
+    _disposed = true;
+    for (final p in [_ambient, for (final t in _tracks) t.player]) {
+      _safe(p?.dispose());
+    }
+    _ambient = null;
+  }
+
+  bool _disposed = false;
+
+  /// 재생기가 거절해도(다른 앱이 소리를 쥐고 있을 때 등) 게임은 계속합니다.
+  void _safe(Future<void>? f, {void Function()? failed}) {
+    if (f != null) unawaited(f.then((_) {}, onError: (_) => failed?.call()));
+  }
+
+  /// 재생에 실패하면 멈춘 것으로 두어, 다음에 상태를 맞출 때 다시 시도합니다.
+  void _resume(_Track t) {
+    t.playing = true;
+    _safe(t.player!.resume(), failed: () => t.playing = false);
   }
 
   void _syncAll() {
-    _audible ? _ambient?.resume() : _ambient?.pause();
+    _safe(_audible ? _ambient?.resume() : _ambient?.pause());
     _syncMusic();
   }
 
@@ -238,7 +262,7 @@ class Sfx {
       _fader?.cancel();
       _fader = null;
       for (final (i, t) in _tracks.indexed) {
-        if (t.playing) t.player!.pause();
+        if (t.playing) _safe(t.player!.pause());
         t.playing = false;
         if (i != _scene) t.mix = 0;
       }
@@ -248,9 +272,11 @@ class Sfx {
     if (t.player == null) {
       _open(t, songs[_scene]);
     } else if (!t.playing) {
-      if (t.mix == 0) t.player!.rewind();
-      t.player!.resume();
-      t.playing = true;
+      if (t.mix == 0) {
+        _safe(t.player!.setVolume(0));
+        _safe(t.player!.rewind());
+      }
+      _resume(t);
     }
     if (_fading) _fader ??= Timer.periodic(_step, (_) => _fade());
   }
@@ -263,9 +289,9 @@ class Sfx {
     for (final t in _tracks) {
       if (!t.playing || t.mix == _target(t)) continue;
       t.mix = (t.mix + (_target(t) > t.mix ? d : -d)).clamp(0, 1).toDouble();
-      t.player!.setVolume(t.mix * _musicVolume);
+      _safe(t.player!.setVolume(t.mix * _musicVolume));
       if (t.mix == 0) {
-        t.player!.pause();
+        _safe(t.player!.pause());
         t.playing = false;
       }
     }
@@ -278,7 +304,9 @@ class Sfx {
     if (t.opening) return;
     t.opening = true;
     try {
-      t.player = await openSong(file);
+      final p = await openSong(file);
+      if (_disposed) return _safe(p.dispose());
+      t.player = p;
       _syncMusic();
     } catch (_) {
       // 음악을 못 읽어도 강물 소리와 효과음은 그대로 납니다. 다음에 이 구간에 오면 다시 읽습니다.

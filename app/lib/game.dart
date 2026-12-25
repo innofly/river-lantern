@@ -47,10 +47,10 @@ const maxLives = 3;
 /// 남는 폭은 강둑으로 채웁니다.
 const maxRiver = 460.0;
 
-/// 개발용 옵션. 일반 빌드에서는 0과 false라 아무 영향이 없습니다.
-/// 예: flutter build web --dart-define=START_M=640 --dart-define=GOD=true
-const debugStartMeters = int.fromEnvironment('START_M');
-const debugGod = bool.fromEnvironment('GOD');
+/// 개발용 옵션. 출시(release) 빌드에서는 넣어도 듣지 않습니다.
+/// 예: flutter build web --profile --dart-define=START_M=640 --dart-define=GOD=true
+const debugStartMeters = kReleaseMode ? 0 : int.fromEnvironment('START_M');
+const debugGod = !kReleaseMode && bool.fromEnvironment('GOD');
 
 /// 다음 등불을 이 시간(초) 안에 모으면 연속이 이어집니다.
 const chainWindow = 3.0;
@@ -231,6 +231,8 @@ class RiverGame extends FlameGame {
     // 멈춘 화면은 update에서 쉬게 하고, 일시정지에서 벗어나면 다시 돌립니다.
     phase.addListener(() {
       if (phase.value != Phase.pause && paused) resumeEngine();
+      // 창이 바뀌면 키를 뗀 것을 알 수 없으므로 누르던 방향키를 풉니다.
+      if (phase.value != Phase.play) keyDir = 0;
     });
     diff = diffs[store.diff] ?? diffs['normal']!;
     best.value = store.best(diff.id);
@@ -607,8 +609,10 @@ class RiverGame extends FlameGame {
   double _lastBridgeAt = -1e9;
 
   /// 한 판에 그림 하나만 걸 수 있습니다. 아직 걸지 않았고 모을 그림이 남았는지.
-  bool get _seekLamp =>
-      (activeLetter == 2 || lampLeft) && lamps.value == lampsAtStart && section.theme == ThemeId.festival;
+  bool get _lampNeeded => (activeLetter == 2 || lampLeft) && lamps.value == lampsAtStart;
+
+  /// 문양이 뜬 다리를 내보내는 구간인지. 이미 떠 있는 다리는 다음 구간으로 넘어가도 등을 걸 수 있습니다.
+  bool get _seekLamp => _lampNeeded && section.theme == ThemeId.festival;
 
   /// 지금 돌다리를 내보낼 때인지. 축제에 들어서면 먼저 안내 글이 나오고, 조금 뒤 첫 다리가 나옵니다.
   bool get _wantBridge =>
@@ -631,7 +635,7 @@ class RiverGame extends FlameGame {
       // 배가 다리를 완전히 벗어나면 판정합니다. 가운데 기둥의 어느 쪽으로 지났는지가 고른 그림입니다.
       if (d.y <= boatY + boatRadius) continue;
       d.passed = true;
-      if (!_seekLamp || phase.value != Phase.play) continue;
+      if (!_lampNeeded || phase.value != Phase.play) continue;
       final art = boatX < W / 2 ? d.left : d.right;
       if (d.touched) {
         _popup(W / 2, boatY - 90, '기둥에 닿았어요. 다음 다리에서 다시!', const Color(0xFFBFE6FF), size: 18);
@@ -671,7 +675,7 @@ class RiverGame extends FlameGame {
       if (d.left == 0) continue;
       // 지나간 뒤에는 서서히 사라집니다.
       final y = gateY(d);
-      final fade = d.passed || !_seekLamp
+      final fade = d.passed || !_lampNeeded
           ? 0.0
           : math.min(1 - (y - boatY - 10) / 60, (y - 10) / 50).clamp(0, 1).toDouble();
       if (fade <= 0) continue;
@@ -706,11 +710,14 @@ class RiverGame extends FlameGame {
   double _prevVx = 0;
 
   /// 연꽃 못 어귀 풍경을 매단 처마 끝(고리)의 화면 위치와 그 구간 번호. 화면 밖이면 null.
+  /// 판이 끝난 뒤에도 강은 흐릅니다. 그동안 흐른 거리(px)만큼 강가의 집과 풍경도 함께 내려갑니다.
+  double _drift = 0;
+
   (Offset, int)? _chime() {
     if (W == 0) return null;
     for (final idx in [secIdx - 1, secIdx, secIdx + 1]) {
       if (idx < 0 || idx % sections.length != 1) continue;
-      final y = boatY - (sectionStartMeters(idx) + chimeMeters - dist) * 45;
+      final y = boatY - (sectionStartMeters(idx) + chimeMeters - dist) * 45 + _drift;
       if (y > -140 && y < H + 80) return (Offset(W - math.max(bank, 30) - 18, y), idx);
     }
     return null;
@@ -740,7 +747,7 @@ class RiverGame extends FlameGame {
   /// 별 창문 집의 화면 위치(창문 중심). 화면 밖이거나 첫 구간이 아니면 null.
   Offset? housePos() {
     if (dist > 300 || W == 0) return null;
-    final y = boatY - (houseMeters - dist) * 45;
+    final y = boatY - (houseMeters - dist) * 45 + _drift;
     if (y < -90 || y > H + 90) return null;
     return Offset(math.max(bank, 34), y);
   }
@@ -759,6 +766,9 @@ class RiverGame extends FlameGame {
   double t = 0, speed = 90, dist = 0, untilNext = 0, ripT = 0, flow = 0;
   double crashT = 0, shake = 0, inv = 0, flash = 0;
   int keyDir = 0;
+
+  /// 기기의 '동작 줄이기'가 켜져 있으면 화면을 흔들지 않고, 부딪힐 때의 붉은 번쩍임을 줄입니다.
+  bool reduceMotion = false;
   String? lastPattern;
 
   // 구간
@@ -828,6 +838,8 @@ class RiverGame extends FlameGame {
     final k = rw / oldRw;
     double lane(double x) => laneX((x - oldBank - laneMargin) / (oldRw - 2 * laneMargin));
     final dy = boatY - oldBoatY;
+    // 화면이 낮아지면 떠 있던 것들이 위로 당겨집니다. 다음 패턴도 그만큼 늦춰 간격을 지킵니다.
+    if (dy < 0) untilNext -= dy;
     for (final o in obs) {
       o.y += dy;
       if (o.isRect) {
@@ -942,12 +954,13 @@ class RiverGame extends FlameGame {
     lans = [];
     rips = [];
     sparks = [];
-    popups = [];
+    _clearPopups();
     t = 0;
     speed = diff.s0;
     dist = 0;
     got = chain = maxChain = grazes = bonus = 0;
-    chainT = 0;
+    chainT = _drift = 0;
+    _graceAt = -1e9;
     untilNext = 200;
     crashT = shake = inv = flash = 0;
     lastPattern = null;
@@ -1005,8 +1018,17 @@ class RiverGame extends FlameGame {
     sfx.pauseAmbient();
   }
 
+  /// 계속하기 직후의 보호 시간(초)과, 다시 받을 수 있을 때까지의 간격(초).
+  static const _grace = 1.2, _graceGap = 10.0;
+  double _graceAt = -1e9;
+
   void resume() {
     if (phase.value != Phase.pause) return;
+    // 손가락이 버튼에서 배로 돌아올 틈을 줍니다. 거듭 멈춰서 계속 받을 수는 없습니다.
+    if (t - _graceAt >= _graceGap) {
+      _graceAt = t;
+      inv = math.max(inv, _grace);
+    }
     phase.value = Phase.play;
     sfx.resumeAmbient();
   }
@@ -1033,11 +1055,18 @@ class RiverGame extends FlameGame {
     sfx.resumeAmbient();
   }
 
+  void _clearPopups() {
+    for (final p in popups) {
+      p.tp.dispose();
+    }
+    popups = [];
+  }
+
   void _clearRiver() {
     obs = [];
     decks = [];
     lans = [];
-    popups = [];
+    _clearPopups();
   }
 
   // ---------- 구간 ----------
@@ -1076,6 +1105,7 @@ class RiverGame extends FlameGame {
   void _showBanner({String? title, String? note}) {
     final hint = title == null ? _bannerHint : note;
     bannerT = _bannerDur = hint == null ? 2.6 : 3.4;
+    _banner?.dispose();
     _banner = TextPainter(
       text: TextSpan(
         text: title ?? section.name,
@@ -1105,7 +1135,10 @@ class RiverGame extends FlameGame {
     // 첫 편지를 채우는 중이면 판의 첫 패턴은 등불 다섯 개가 한 줄로 내려오는 '등불 사선'입니다.
     if (lastPattern == null && !letterDone && tier == 0) return patterns.firstWhere((p) => p.name == '등불 사선');
     if (_wantBridge) return patterns.firstWhere((p) => p.name == '돌다리');
-    final pool = patterns.where((p) => p.tier <= tier && p.name != lastPattern).toList();
+    // 문양이 뜨는 다리는 정한 간격(_wantBridge)으로만 내보냅니다. 안내 글을 읽을 틈도 이 간격으로 지킵니다.
+    final pool = patterns
+        .where((p) => p.tier <= tier && p.name != lastPattern && !(_seekLamp && p.name == '돌다리'))
+        .toList();
     // 새 구간의 패턴이 더 자주 나오도록 가중치를 올립니다.
     int weight(Pattern p) => p.weight * (p.tier == tier && tier > 0 ? 2 : 1);
     var roll = _rng.nextInt(pool.fold(0, (s, p) => s + weight(p)));
@@ -1260,6 +1293,7 @@ class RiverGame extends FlameGame {
 
     final v = speed * dt;
     flow += v;
+    if (ph != Phase.play) _drift += v;
     if (ph == Phase.play && lesson == null) {
       untilNext -= v;
       if (untilNext <= 0 && !_waitForNightBoat()) spawnPattern(_pickPattern());
@@ -1336,7 +1370,11 @@ class RiverGame extends FlameGame {
       p.y -= 34 * dt;
       p.life -= dt * 1.1;
     }
-    popups.removeWhere((p) => p.life <= 0);
+    popups.removeWhere((p) {
+      if (p.life > 0) return false;
+      p.tp.dispose();
+      return true;
+    });
     for (final f in flies) {
       f.p += dt * f.v * 2;
       f.y += math.sin(f.p * .7) * .3 - v * .15;
@@ -1618,6 +1656,7 @@ class RiverGame extends FlameGame {
         text: text,
         style: TextStyle(
           fontFamily: 'Jua',
+          fontFamilyFallback: const ['GowunDodum'],
           fontSize: size,
           color: color,
           shadows: const [Shadow(color: Color(0xCC000000), blurRadius: 6)],
@@ -1625,7 +1664,9 @@ class RiverGame extends FlameGame {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    popups.add(Popup(x, y, tp));
+    // 강가에서도 글자가 화면 밖으로 잘리지 않게 합니다.
+    final half = tp.width / 2 + 6;
+    popups.add(Popup(half * 2 < W ? x.clamp(half, W - half).toDouble() : W / 2, y, tp));
   }
 
   void _hitBoat(String kind) {
@@ -1637,12 +1678,12 @@ class RiverGame extends FlameGame {
     } else {
       lives.value--;
     }
-    flash = 1;
+    flash = reduceMotion ? .35 : 1;
     chain = 0;
     chainT = 0;
     if (lives.value > 0) {
       inv = 1.8;
-      shake = 7;
+      shake = reduceMotion ? 0 : 7;
       sfx.play('hit.wav');
       Haptics.medium();
       for (var i = 0; i < 10; i++) {
@@ -1652,7 +1693,7 @@ class RiverGame extends FlameGame {
     } else {
       phase.value = Phase.crash;
       crashT = 0;
-      shake = 8;
+      shake = reduceMotion ? 0 : 8;
       cause = kind;
       sfx.play('over.wav');
       Haptics.heavy();
@@ -1731,7 +1772,12 @@ class RiverGame extends FlameGame {
     if (W == 0) return;
     c.save();
     c.clipRect(Rect.fromLTWH(0, 0, W, H));
-    if (shake > 0) c.translate(rnd(-shake, shake), rnd(-shake, shake));
+    if (shake > 0) {
+      // 흔들리는 만큼 살짝 키워, 밀린 쪽 가장자리가 비지 않게 합니다.
+      c.translate(W / 2 + rnd(-shake, shake), H / 2 + rnd(-shake, shake));
+      c.scale(1 + 2 * (shake + 1) / math.min(W, H));
+      c.translate(-W / 2, -H / 2);
+    }
     final scene = _scene;
     if (scene != null) {
       scene.drawWorld(c, this);

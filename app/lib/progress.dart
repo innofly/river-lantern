@@ -4,6 +4,8 @@
 // 레벨 1, 5, 10, 20, 30, 50, 70, 100에 새 배를 얻고, 그 사이 레벨은 지금 레벨 이하에서 가장 높은 배를 씁니다.
 // 숫자를 바꾸려면 이 파일만 고치면 됩니다. 저장되는 값은 누적 경험치 하나라, 규칙을 바꿔도 기록이 망가지지 않습니다.
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 import 'dart:math' as math;
 
 class BoatTier {
@@ -73,8 +75,8 @@ BoatTier? nextTier(int level) {
   return null;
 }
 
-/// 개발용: --dart-define=LEVEL=50 이면 저장된 경험치가 그보다 적을 때 레벨 50부터 보여 줍니다.
-const debugLevel = int.fromEnvironment('LEVEL');
+/// 개발용(출시 빌드에서는 듣지 않음): --dart-define=LEVEL=50 이면 저장된 경험치가 그보다 적을 때 레벨 50부터 보여 줍니다.
+const debugLevel = kReleaseMode ? 0 : int.fromEnvironment('LEVEL');
 
 /// 저장된 경험치에 개발용 옵션을 반영한 값.
 int effectiveXp(int saved) => debugLevel > 0 ? math.max(saved, xpForLevel(debugLevel)) : saved;

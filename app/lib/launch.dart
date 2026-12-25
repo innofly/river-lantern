@@ -115,7 +115,7 @@ class LaunchScreen extends StatefulWidget {
   /// 화면 크기에 맞춘 그림의 배율(그림은 늘 화면 가운데에 놓입니다).
   static double scaleFor(Size s) {
     final byHeight = s.height / launchSize.height;
-    return s.width > s.height * .8 ? byHeight : math.max(s.width / launchSize.width, byHeight);
+    return s.width > s.height * .95 ? byHeight : math.max(s.width / launchSize.width, byHeight);
   }
 
   @override
@@ -166,7 +166,8 @@ class _LaunchScreenState extends State<LaunchScreen> with SingleTickerProviderSt
           Positioned(
             left: 16,
             right: 16,
-            top: size.height / 2 + (1322 - launchSize.height / 2) * LaunchScreen.scaleFor(size),
+            top: math.min(size.height * .9,
+                size.height / 2 + (1322 - launchSize.height / 2) * LaunchScreen.scaleFor(size)),
             child: AnimatedOpacity(
               opacity: widget.ready || widget.failed ? 1 : 0,
               duration: const Duration(milliseconds: 500),
