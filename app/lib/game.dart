@@ -13,6 +13,7 @@ import 'letters.dart';
 import 'items.dart';
 import 'level.dart';
 import 'paint.dart';
+import 'rapids.dart';
 import 'scene.dart';
 import 'sound.dart';
 import 'progress.dart';
@@ -140,6 +141,9 @@ class Lantern {
 
   /// 두 번째 편지의 방울. 0, 1, 2는 찾을 풍경 소리(음)의 순서이고, -1이면 방울 없는 등불입니다.
   int bell = -1;
+
+  /// 급류의 등불인지. 급류에서 몇 개 모았는지 셀 때 씁니다.
+  bool rapid = false;
 }
 
 /// 풍경 소리를 눈으로 보여 주는 물결 고리. 소리를 꺼도 몇 번째 음인지 크기로 알 수 있습니다.
@@ -266,8 +270,9 @@ class RiverGame extends FlameGame {
   /// 꾸밈용 난수.
   final _fx = math.Random();
 
-  /// 줍는 것 전용. 따로 두어 패턴이 나오는 순서에 영향을 주지 않습니다.
+  /// 줍는 것과 급류 전용. 따로 두어 패턴이 나오는 순서에 영향을 주지 않습니다.
   final math.Random _itemRng;
+  double _itemRoll((double, double) r) => r.$1 + (r.$2 - r.$1) * _itemRng.nextDouble();
   double rnd(double a, double b) => a + _fx.nextDouble() * (b - a);
 
   /// 판정은 이 간격(초)으로 나눠 계산합니다. 화면이 초당 20번이든 120번이든 같은 결과가 나오고,
@@ -797,6 +802,10 @@ class RiverGame extends FlameGame {
   List<DecorItem> decorL = [], decorR = [];
   List<Fly> flies = [];
   List<Prop> props = [];
+  /// 지금 화면에 있는 급류(rapids.dart)와, 물살이 배를 미는 정도(0~1).
+  Rapids? rapids;
+  double rush = 0;
+  double _nextRapids = 0;
   List<Pickup> pickups = [];
   List<SkipStone> stones = [];
 
@@ -880,6 +889,7 @@ class RiverGame extends FlameGame {
       l.base = lane(l.base);
       l.x = lane(l.x);
     }
+    rapids?.y += dy;
     for (final k in pickups) {
       k.y += dy;
       k.x = lane(k.x);
@@ -1010,6 +1020,7 @@ class RiverGame extends FlameGame {
             ? debugStartMeters.toDouble()
             : sectionStartMeters(practiceOf);
     _nextPickup = dist + pickupFirst;
+    _nextRapids = dist + _itemRoll(rapidsFirst);
     _enterSection(sectionIndexAt(dist), announce: false);
     if (practiceOf != null) _showBanner();
     final sail = practiceOf == null && !asLesson;
@@ -1086,6 +1097,8 @@ class RiverGame extends FlameGame {
     pickups = [];
     stones = [];
     leaf = false;
+    rapids = null;
+    rush = 0;
     obs = [];
     decks = [];
     lans = [];
@@ -1256,11 +1269,68 @@ class RiverGame extends FlameGame {
     if (pickup != null) {
       final x = pickup == PickupKind.stone ? _stoneLane(obs.skip(o0)) : laneX(.2 + .6 * _itemRng.nextDouble());
       pickups.add(Pickup(pickup, x, -40));
-      _nextPickup = dist + pickupGap.$1 + (pickupGap.$2 - pickupGap.$1) * _itemRng.nextDouble();
+      _nextPickup = dist + _itemRoll(pickupGap);
     }
     lastPattern = p.name;
     final gap = math.max(105, 230 - t * 1.1) * diff.sp;
     untilNext = p.length + gap + lead;
+  }
+
+  /// 때가 되었으면 패턴 대신 급류를 내보냅니다.
+  bool _tryRapids() {
+    if (practice != null || lesson != null || dist < _nextRapids) return false;
+    if (_wantBridge || (nightBoat && dist < _calmWater.$2)) return false;
+    // 구간 이름이 나오는 동안은 피하고, 다음 구간에 닿기 전에 다 지나갈 수 있을 때만 내보냅니다.
+    if (secIdx > 0 && dist < sectionStartMeters(secIdx) + 20) return false;
+    if (dist + (H + 100 + _rapidsLength) / 45 > sectionStartMeters(secIdx + 1)) return false;
+    startRapids();
+    return true;
+  }
+
+  /// 어느 빠르기에서나 [rapidsSeconds]초쯤 걸리는 길이(px).
+  double get _rapidsLength => _baseSpeed * rapidsBoost * rapidsSeconds;
+  double get _baseSpeed => math.min(diff.max, diff.s0 + t * diff.acc);
+
+  /// 급류 하나를 화면 위쪽에 내보냅니다. 등불은 강을 좌우로 누비는 물결 모양으로 이어집니다.
+  void startRapids() {
+    final r = rapids = Rapids(-40, _rapidsLength);
+    final turns = _itemRoll((1.0, 1.7)) * (_itemRng.nextBool() ? 1 : -1);
+    final step = (r.length - 100 - 150) / (rapidsLanterns - 1);
+    for (var i = 0; i < rapidsLanterns; i++) {
+      final f = .5 + .34 * math.sin(2 * math.pi * turns * i / (rapidsLanterns - 1));
+      lans.add(Lantern(laneX(f), r.y - 100 - i * step, i * .5)
+        ..look = section.theme.index
+        ..rapid = true);
+    }
+    _nextRapids = dist + r.length / 45 + _itemRoll(rapidsGap);
+    // 느려지는 동안 다음 장애물이 배에 닿지 않도록 그만큼 더 띄웁니다.
+    untilNext = r.length + math.max(105, 230 - t * 1.1) * diff.sp + 240;
+    _showBanner(title: '급류', note: '등불을 따라가 보세요');
+    bannerT = _bannerDur = 2; // 내려오는 등불을 오래 가리지 않게 짧게 보여 줍니다.
+  }
+
+  void _stepRapids(double v) {
+    final r = rapids;
+    if (r == null) return;
+    r.y += v;
+    if (r.tail > H + 40) rapids = null;
+    if (phase.value != Phase.play) return;
+    if (r.y > boatY + 20 && !r.entered) {
+      r.entered = true;
+      sfx.play('rapids.wav');
+      Haptics.medium();
+    }
+    if (r.tail > boatY + 30 && !r.told) {
+      r.told = true;
+      if (r.got > 0) {
+        _popup(W / 2, boatY - 90, r.got == rapidsLanterns ? '전부 모았어요!' : '등불 ${r.got}개', const Color(0xFFFFE6A0), size: 24);
+      }
+    }
+  }
+
+  /// 빠른 물살. 물 위에, 물체들 아래에 그립니다.
+  void drawRapidsIn(Canvas c) {
+    if (rapids case final r?) drawRapids(c, r, bank, W - bank, H, t, still: reduceMotion);
   }
 
   /// 강둑에 가까운 물체를 강둑에 붙입니다([edgeSnap] 참고).
@@ -1311,7 +1381,9 @@ class RiverGame extends FlameGame {
     t += dt;
     final ph = phase.value;
     if (ph == Phase.play) {
-      speed = lesson?.speedFor(this) ?? math.min(diff.max, diff.s0 + t * diff.acc);
+      final push = rapids?.holds(boatY) ?? false;
+      rush = (rush + (push ? dt : -dt) / rapidsRamp).clamp(0, 1).toDouble();
+      speed = lesson?.speedFor(this) ?? _baseSpeed * (1 + (rapidsBoost - 1) * rush);
       inv = debugGod ? 1 : math.max(0, inv - dt);
       if (keyDir != 0) boatTx = (boatTx + keyDir * 380 * dt).clamp(bank + edgeReach, W - bank - edgeReach).toDouble();
       final px = boatX;
@@ -1352,7 +1424,7 @@ class RiverGame extends FlameGame {
     if (ph != Phase.play) _drift += v;
     if (ph == Phase.play && lesson == null) {
       untilNext -= v;
-      if (untilNext <= 0 && !_waitForNightBoat()) {
+      if (untilNext <= 0 && !_waitForNightBoat() && !_tryRapids()) {
         final p = _pickPattern();
         spawnPattern(p, pickup: _rollPickup(p));
       }
@@ -1419,6 +1491,7 @@ class RiverGame extends FlameGame {
     }
     lans.removeWhere((l) => l.y > H + 40);
     _stepItems(dt, v);
+    _stepRapids(v);
     for (final s in sparks) {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
@@ -1757,7 +1830,8 @@ class RiverGame extends FlameGame {
     sfx.play('coin${(chain - 1) % 8}.wav');
     // 배율이 오르는 순간에는 조금 더 또렷하게 한 번만 울립니다.
     mult > before ? Haptics.light() : Haptics.tick();
-    _popup(l.x, l.y - 18, '+$pts', const Color(0xFFFFD27A));
+    // 급류에서는 등불이 잇달아 와서 숫자가 겹치므로, 다 지나간 뒤 모은 수만 알려 줍니다.
+    if (!l.rapid) _popup(l.x, l.y - 18, '+$pts', const Color(0xFFFFD27A));
     if (mult > before) {
       _popup(boatX, boatY - 50, '연속 ×$mult', const Color(0xFFFFE2A8), size: 24);
       sfx.play('combo.wav');
@@ -1768,6 +1842,7 @@ class RiverGame extends FlameGame {
     }
     if (lesson case final lesson?) return lesson.onCollect(this);
     if (practice == null) lanterns++;
+    if (l.rapid) rapids?.got++;
     if (!letterDone) _addStar();
     if (l.bell >= 0 && activeLetter == 1 && l.bell == bells.value) _addBell(l);
   }
@@ -2082,6 +2157,7 @@ class RiverGame extends FlameGame {
       rp.color = rgba(200, 232, 255, r.a * .55);
       c.drawOval(Rect.fromCenter(center: Offset(r.x, r.y), width: r.r * 3, height: r.r * 1.1), rp);
     }
+    drawRapidsIn(c);
     for (final o in obs) {
       if (o.kind == Kind.whirl) drawWhirl(c, o.x, o.y, t);
     }

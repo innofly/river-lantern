@@ -207,4 +207,13 @@ tone(s, 392, .5, 'triangle', .12)
 tone(s, 587, .65, 'triangle', .11, .11)
 tone(s, 1175, .4, 'sine', .03, .11)
 save('leaf.wav', s)
+
+# 급류: 밀려왔다 잦아드는 물소리. 물방울이 점점 높아지며 몇 번 섞입니다.
+n = int(SR * 2.4)
+raw = [random.random() * 2 - 1 for _ in range(n)]
+hi, lo = lowpass(lowpass(raw, 1500), 1500), lowpass(raw, 220)
+s = [(a - b) * .9 * math.sin(math.pi * (i / n) ** .6) ** 2 for i, (a, b) in enumerate(zip(hi, lo))]
+for i, f in enumerate([392, 494, 587, 784]):
+    tone(s, f, .22, 'sine', .07, .08 + i * .11, slide=f * 1.5)
+save('rapids.wav', s)
 print('done')

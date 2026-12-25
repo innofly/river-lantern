@@ -89,7 +89,7 @@ class Sfx {
     'start.wav', 'hit.wav', 'over.wav', 'best.wav',
     'graze.wav', 'section.wav', 'combo.wav', 'levelup.wav', 'horn.wav', 'star.wav',
     'bell1.wav', 'bell2.wav', 'bell3.wav', 'chime.wav', 'lamp.wav',
-    'skip.wav', 'splash.wav', 'leaf.wav',
+    'skip.wav', 'splash.wav', 'leaf.wav', 'rapids.wav',
     'coin0.wav', 'coin1.wav', 'coin2.wav', 'coin3.wav',
     'coin4.wav', 'coin5.wav', 'coin6.wav', 'coin7.wav',
   ];

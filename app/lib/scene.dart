@@ -105,6 +105,7 @@ class Scene {
     if (fade) _water(c, g, from, 1 - k);
     _waterFx(c, g, to, fade ? k : 1);
     if (fade) _waterFx(c, g, from, 1 - k);
+    g.drawRapidsIn(c);
     _waterEdge(c, g, _fill.color);
     _glints(c, g, fade ? Color.lerp(from.glint, to.glint, k)! : to.glint);
     _ripples(c, g);
