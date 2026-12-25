@@ -81,6 +81,12 @@ class Store {
   set music(bool v) => _p.setBool('river-lantern-music', v);
   bool get effects => _p.getBool('river-lantern-effects') ?? !_oldMute;
   set effects(bool v) => _p.setBool('river-lantern-effects', v);
+  /// 강에서 줍는 것(items.dart의 PickupKind 순서)을 한 번이라도 주워 봤는지. 처음에만 이름을 보여 주는 데 씁니다.
+  bool picked(int kind) => (_p.getInt('river-lantern-picked') ?? 0) & (1 << kind) != 0;
+  void markPicked(int kind) {
+    if (!picked(kind)) _p.setInt('river-lantern-picked', (_p.getInt('river-lantern-picked') ?? 0) | 1 << kind);
+  }
+
   /// 스피커 버튼으로 모두 끄기 전의 (배경음, 효과음). 앱을 다시 켜도 버튼을 누르면 이대로 돌아옵니다.
   (bool, bool) get soundBefore {
     final v = _p.getInt('river-lantern-sound-before') ?? 3;

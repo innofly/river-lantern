@@ -184,4 +184,27 @@ for i, f in enumerate([262, 392, 523, 659]):
     tone(s, f, 1.5, 'triangle', .09, .08 + i * .09)
     tone(s, f * 2, .8, 'sine', .03, .08 + i * .09)
 save('lamp.wav', s)
+
+# 물수제비: 돌이 물을 튀기며 나아가는 '퐁, 퐁, 퐁, 퐁'. 간격은 화면의 돌이 물에 닿는 간격(70px / 640px/s)과 같습니다.
+s = buf(0.9)
+for i, v in enumerate([.2, .17, .13, .09]):
+    f = 430 + i * 70
+    tone(s, f, .13, 'sine', v, i * 70 / 640, slide=f * 2.1)
+    tone(s, f * 2.5, .06, 'sine', v * .25, i * 70 / 640)
+save('skip.wav', s)
+
+# 장애물이 치워지는 물보라: 부드러운 첨벙과 맑은 물방울 둘
+s = buf(0.6)
+thud(s, .5)
+tone(s, 300, .16, 'sine', .16, 0, slide=720)
+tone(s, 880, .1, 'sine', .07, .1, slide=1500)
+tone(s, 1175, .1, 'sine', .05, .19, slide=1900)
+save('splash.wav', s)
+
+# 연잎: 배를 감싸는 따뜻한 두 음
+s = buf(0.9)
+tone(s, 392, .5, 'triangle', .12)
+tone(s, 587, .65, 'triangle', .11, .11)
+tone(s, 1175, .4, 'sine', .03, .11)
+save('leaf.wav', s)
 print('done')

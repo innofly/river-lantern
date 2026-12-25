@@ -136,7 +136,10 @@ class Scene {
     }
     _lanterns(c, g);
     g.drawLanternBells(c, bob: (l) => math.sin(g.t * 2 + l.p) * 1.2);
+    g.drawPickups(c);
+    g.drawLeaf(c);
     _boat(c, g, to, from, fade ? k : 1);
+    g.drawStones(c);
     for (final d in g.decks) {
       _deck(c, g, d);
     }

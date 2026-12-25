@@ -10,6 +10,7 @@ import 'art.dart';
 import 'dock.dart';
 import 'haptics.dart';
 import 'letters.dart';
+import 'items.dart';
 import 'level.dart';
 import 'paint.dart';
 import 'scene.dart';
@@ -226,6 +227,7 @@ class RiverGame extends FlameGame {
   /// [firstLesson]이면 화면 크기가 정해지는 대로 튜토리얼부터 시작합니다.
   RiverGame(this.store, this.sfx, {int? seed, this.art, bool firstLesson = false})
       : _rng = math.Random(seed),
+        _itemRng = math.Random(seed == null ? null : seed + 7919),
         _scene = art == null ? null : Scene(art),
         _lessonWaiting = firstLesson {
     // 멈춘 화면은 update에서 쉬게 하고, 일시정지에서 벗어나면 다시 돌립니다.
@@ -263,6 +265,9 @@ class RiverGame extends FlameGame {
 
   /// 꾸밈용 난수.
   final _fx = math.Random();
+
+  /// 줍는 것 전용. 따로 두어 패턴이 나오는 순서에 영향을 주지 않습니다.
+  final math.Random _itemRng;
   double rnd(double a, double b) => a + _fx.nextDouble() * (b - a);
 
   /// 판정은 이 간격(초)으로 나눠 계산합니다. 화면이 초당 20번이든 120번이든 같은 결과가 나오고,
@@ -792,6 +797,15 @@ class RiverGame extends FlameGame {
   List<DecorItem> decorL = [], decorR = [];
   List<Fly> flies = [];
   List<Prop> props = [];
+  List<Pickup> pickups = [];
+  List<SkipStone> stones = [];
+
+  /// 연잎이 배를 감싸고 있는지. 한 번 막으면 사라집니다.
+  bool leaf = false;
+
+  /// 연잎을 두른 뒤 지난 시간(초). 펼쳐지는 모습에 씁니다.
+  double leafT = 0;
+  double _nextPickup = 0;
   List<Popup> popups = [];
   Paint? _water;
   double _waterK = -1;
@@ -865,6 +879,14 @@ class RiverGame extends FlameGame {
       l.y += dy;
       l.base = lane(l.base);
       l.x = lane(l.x);
+    }
+    for (final k in pickups) {
+      k.y += dy;
+      k.x = lane(k.x);
+    }
+    for (final s in stones) {
+      s.y += dy;
+      s.x = lane(s.x);
     }
     for (final p in popups) {
       p.y += dy;
@@ -949,12 +971,9 @@ class RiverGame extends FlameGame {
     _lessonWaiting = false;
     _practiceEnd = -1;
     _lastBridgeAt = -1e9;
-    obs = [];
-    decks = [];
-    lans = [];
+    _clearRiver();
     rips = [];
     sparks = [];
-    _clearPopups();
     t = 0;
     speed = diff.s0;
     dist = 0;
@@ -990,6 +1009,7 @@ class RiverGame extends FlameGame {
         : practiceOf == null
             ? debugStartMeters.toDouble()
             : sectionStartMeters(practiceOf);
+    _nextPickup = dist + pickupFirst;
     _enterSection(sectionIndexAt(dist), announce: false);
     if (practiceOf != null) _showBanner();
     final sail = practiceOf == null && !asLesson;
@@ -1063,6 +1083,9 @@ class RiverGame extends FlameGame {
   }
 
   void _clearRiver() {
+    pickups = [];
+    stones = [];
+    leaf = false;
     obs = [];
     decks = [];
     lans = [];
@@ -1149,18 +1172,46 @@ class RiverGame extends FlameGame {
     return pool.last;
   }
 
+  /// 이 패턴 앞에 띄울 것. 때가 되지 않았거나 어울리지 않으면 null이고, 다음 패턴에서 다시 봅니다.
+  PickupKind? _rollPickup(Pattern p) {
+    if (practice != null || lesson != null || dist < _nextPickup) return null;
+    // 다리에서는 고를 통로에 집중하게 하고, 밤배가 지나가는 동안은 비워 둡니다.
+    if (p.items.any((i) => i.type == ItemType.deck)) return null;
+    if (nightBoat && dist < _calmWater.$2) return null;
+    if (!leaf && _itemRng.nextDouble() < .35) return p.items.any(_blocks) ? PickupKind.leaf : null;
+    return p.items.any(_stoneTarget) ? PickupKind.stone : null;
+  }
+
+  /// 돌을 놓을 줄: 곧게 던졌을 때 가장 많이 치우는 줄. 같으면 그중 아무 데나.
+  double _stoneLane(Iterable<Obstacle> group) {
+    final fixed = [for (final o in group) if (o.kind == Kind.rock || (o.kind == Kind.log && o.vx == 0)) o];
+    if (fixed.isEmpty) return laneX(.5);
+    double mid(Obstacle o) => o.isRect ? o.x + o.w / 2 : o.x;
+    int cleared(double x) => fixed.where((o) => gapTo(o, x, o.y) < 0).length;
+    final most = fixed.map((o) => cleared(mid(o))).reduce(math.max);
+    final lanes = [for (final o in fixed) if (cleared(mid(o)) == most) mid(o)];
+    return lanes[_itemRng.nextInt(lanes.length)];
+  }
+
+  static bool _blocks(Item i) => i.type != ItemType.lantern;
+
+  /// 돌로 치울 수 있고, 주울 때까지 같은 자리에 있는 것.
+  static bool _stoneTarget(Item i) => i.type == ItemType.rock || (i.type == ItemType.log && i.vx == 0);
+
   /// 패턴 하나를 화면 위쪽에 내보냅니다. [mirror]와 [randomX]는 테스트에서 고정할 때 씁니다.
-  void spawnPattern(Pattern p, {bool? mirror, double? randomX}) {
+  /// [pickup]을 주면 그것을 먼저 띄우고 패턴은 [pickupLead]만큼 뒤에 내보냅니다.
+  void spawnPattern(Pattern p, {bool? mirror, double? randomX, PickupKind? pickup}) {
     final flip = mirror ?? _rng.nextBool();
     final rx = _roll(.15, .85);
     final o0 = obs.length, l0 = lans.length, d0 = decks.length;
     randomX ??= rx;
     final rw = W - 2 * bank;
+    final lead = pickup == null ? 0.0 : pickupLead;
     for (final it in p.items) {
       var f = it.x < 0 ? randomX : it.x;
       if (flip) f = 1 - f;
       final cx = laneX(f);
-      final y = -40 - it.dy;
+      final y = -40 - lead - it.dy;
       switch (it.type) {
         case ItemType.rock:
           obs.add(Obstacle.rock(cx, y, it.size, randomRockShape(rnd)));
@@ -1202,9 +1253,14 @@ class RiverGame extends FlameGame {
       decks[d0].left = _rng.nextBool() ? lampMoon : lampRabbit;
       _lastBridgeAt = dist;
     }
+    if (pickup != null) {
+      final x = pickup == PickupKind.stone ? _stoneLane(obs.skip(o0)) : laneX(.2 + .6 * _itemRng.nextDouble());
+      pickups.add(Pickup(pickup, x, -40));
+      _nextPickup = dist + pickupGap.$1 + (pickupGap.$2 - pickupGap.$1) * _itemRng.nextDouble();
+    }
     lastPattern = p.name;
     final gap = math.max(105, 230 - t * 1.1) * diff.sp;
-    untilNext = p.length + gap;
+    untilNext = p.length + gap + lead;
   }
 
   /// 강둑에 가까운 물체를 강둑에 붙입니다([edgeSnap] 참고).
@@ -1296,7 +1352,10 @@ class RiverGame extends FlameGame {
     if (ph != Phase.play) _drift += v;
     if (ph == Phase.play && lesson == null) {
       untilNext -= v;
-      if (untilNext <= 0 && !_waitForNightBoat()) spawnPattern(_pickPattern());
+      if (untilNext <= 0 && !_waitForNightBoat()) {
+        final p = _pickPattern();
+        spawnPattern(p, pickup: _rollPickup(p));
+      }
     }
     _stepHouse(dt);
     _stepDock(dt);
@@ -1359,6 +1418,7 @@ class RiverGame extends FlameGame {
       l.x = l.base + math.sin(l.p) * 8;
     }
     lans.removeWhere((l) => l.y > H + 40);
+    _stepItems(dt, v);
     for (final s in sparks) {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
@@ -1412,6 +1472,10 @@ class RiverGame extends FlameGame {
       if (o.gone) continue;
       final g = gapTo(o, bx, by);
       if (g < 0 && o.kind == Kind.pillar) _touchBridge(o);
+      if (g < 0 && inv <= 0 && leaf) {
+        _leafGuard(o);
+        continue;
+      }
       if (g < 0 && inv <= 0) {
         o.gone = true;
         _hitBoat(switch (o.kind) {
@@ -1449,6 +1513,138 @@ class RiverGame extends FlameGame {
     final from = practice;
     score.value = (from == null ? dist : dist - sectionStartMeters(from)).floor() + bonus;
     if (phase.value == Phase.crash) _recordRun();
+  }
+
+  // ---------- 줍는 것(items.dart) ----------
+
+  void _stepItems(double dt, double v) {
+    leafT += dt;
+    final playing = phase.value == Phase.play;
+    for (final k in pickups) {
+      k.y += v;
+    }
+    pickups.removeWhere((k) {
+      if (playing && _dist(k.x, k.y, boatX, boatY - 2) < pickupReach) {
+        _pick(k);
+        return true;
+      }
+      return k.y > H + 40;
+    });
+    stones.removeWhere((s) {
+      final before = s.gone ~/ SkipStone.hop;
+      s.y -= SkipStone.speed * dt;
+      s.gone += SkipStone.speed * dt;
+      if (s.gone ~/ SkipStone.hop > before) rips.add(Ripple(s.x, s.y, 7, .9));
+      return s.y < -30 || (playing && _skipHit(s));
+    });
+  }
+
+  void _pick(Pickup k) {
+    store.markPicked(k.kind.index);
+    Haptics.light();
+    switch (k.kind) {
+      case PickupKind.stone:
+        // 배가 있는 자리에서 곧게 날아갑니다. 어디서 줍느냐가 곧 조준입니다.
+        stones.add(SkipStone(boatX, boatY - 24));
+        sfx.play('skip.wav');
+      case PickupKind.leaf:
+        leaf = true;
+        leafT = 0;
+        sfx.play('leaf.wav');
+        _popup(boatX, boatY - 46, '연잎이 감싸 줘요', const Color(0xFFCDEFB4));
+    }
+  }
+
+  /// 돌에 닿은 바위와 통나무를 치웁니다. 다리 기둥에 부딪혀 돌이 튕겨 나갔으면 true.
+  bool _skipHit(SkipStone s) {
+    for (final o in obs) {
+      // 화면에 보이기 전의 것은 치우지 않습니다.
+      if (o.gone || o.kind == Kind.whirl || (o.isRect ? o.y + o.h : o.y + o.r) < 0 || gapTo(o, s.x, s.y) >= 0) continue;
+      if (o.kind == Kind.pillar) {
+        _splash(s.x, s.y, const Color(0xFFD5E6F2), 6);
+        sfx.play('graze.wav', volume: .6);
+        return true;
+      }
+      s.hits++;
+      _sweep(o, s.x, 10 * s.hits, skipWord(s.hits));
+    }
+    obs.removeWhere((o) => o.gone);
+    return false;
+  }
+
+  /// 연잎이 한 번 막아 줍니다. 바위와 통나무는 밀려나고, 기둥과 소용돌이는 지나갈 때까지 지켜 줍니다.
+  void _leafGuard(Obstacle o) {
+    leaf = false;
+    inv = 1.2;
+    _splash(boatX, boatY, const Color(0xFF8CC77E), 16);
+    if (o.kind == Kind.rock || o.kind == Kind.log) {
+      _sweep(o, boatX, 15, '연잎');
+    } else {
+      sfx.play('splash.wav');
+      Haptics.medium();
+    }
+  }
+
+  /// 장애물 하나를 물보라와 함께 치우고 점수를 줍니다.
+  void _sweep(Obstacle o, double x, int points, String word) {
+    o.gone = true;
+    final pts = points * mult;
+    bonus += pts;
+    final y = o.isRect ? o.y + o.h / 2 : o.y;
+    _splash(x, y, const Color(0xFFCFE6F5), 14);
+    _splash(x, y, o.kind == Kind.log ? const Color(0xFFA77B4E) : const Color(0xFF7D919E), 8);
+    rips.add(Ripple(x, y, 16, 1));
+    _popup(x, y - 14, '$word +$pts', const Color(0xFFD9F1FF), size: 20);
+    sfx.play('splash.wav');
+    Haptics.medium();
+  }
+
+  void _splash(double x, double y, Color color, int n) {
+    for (var i = 0; i < n; i++) {
+      final a = rnd(0, math.pi * 2), s = rnd(40, 150);
+      sparks.add(Spark(x, y, math.cos(a) * s, math.sin(a) * s - 40, .9, color));
+    }
+  }
+
+  /// 아직 한 번도 주워 보지 않은 것에 붙이는 이름.
+  String? labelFor(PickupKind k) => store.picked(k.index) ? null : k.label;
+
+  final _labels = <PickupKind, TextPainter>{};
+
+  /// 강에 떠 있는 것. 처음 보는 것에는 이름도 함께 보여 줍니다.
+  void drawPickups(Canvas c) {
+    for (final k in pickups) {
+      drawPickup(c, k, t);
+      final name = labelFor(k.kind);
+      if (name == null) continue;
+      final tp = _labels[k.kind] ??= TextPainter(
+        text: TextSpan(
+          text: name,
+          style: const TextStyle(
+            fontFamily: 'Jua',
+            fontSize: 15,
+            color: Color(0xFFFFF1CF),
+            shadows: [Shadow(color: Color(0xCC000000), blurRadius: 5)],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final x = k.x.clamp(tp.width / 2 + 6, W - tp.width / 2 - 6).toDouble();
+      tp.paint(c, Offset(x - tp.width / 2, k.y + 18));
+    }
+  }
+
+  void drawStones(Canvas c) {
+    for (final s in stones) {
+      drawSkipStone(c, s);
+    }
+  }
+
+  /// 배를 받치고 있는 연잎. 배보다 먼저 그립니다.
+  void drawLeaf(Canvas c) {
+    if (!leaf || phase.value == Phase.crash) return;
+    final grow = Curves.easeOutBack.transform((leafT / .35).clamp(0, 1).toDouble());
+    drawLotusLeaf(c, boatX, boatY + 8, 42 * grow, 1, t);
   }
 
   /// 기둥에 닿으면 그 기둥의 다리에는 등이 걸리지 않습니다(무적 시간에 스쳐도 마찬가지).
@@ -1902,11 +2098,14 @@ class RiverGame extends FlameGame {
       drawLantern(c, l.x, l.y, 1, t + l.p);
     }
     drawLanternBells(c);
+    drawPickups(c);
+    drawLeaf(c);
     final (bx, by, bt, ba) = boatPose();
     drawBoat(c, bx, by, bt, ba, t);
     if (deco.value == decoStar) drawSailStar(c, bx, by, bt, ba, sailX: 5, sailY: -8, r: 4.5);
     if (deco.value == decoBell) drawBoatBell(c, bx, by, bt, ba, bellAng);
     if (deco.value == decoRabbit) drawSailRabbit(c, bx, by, bt, ba, sailX: 5, sailY: -8, r: 5);
+    drawStones(c);
     for (final d in decks) {
       drawDeck(c, W, d.y, d.h, t);
       drawBridgeLamp(c, d, Offset(W / 2, d.y + d.h - 2));
