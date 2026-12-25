@@ -65,6 +65,8 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/fonts/OFL-Jua.txt
+    - assets/fonts/OFL-GowunDodum.txt
     - assets/audio/
     # 구간별 배경음악: tool/make_music.py가 만듭니다.
     - assets/audio/music/

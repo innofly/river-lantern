@@ -176,7 +176,7 @@ void main() {
         }
 
         clear('시작하기');
-        clear('소리 설정');
+        clear('설정');
         clear('보통');
         if (name.startsWith('iPhone')) {
           final scroll = find.ancestor(of: find.text('보통'), matching: find.byType(Scrollable)).first;

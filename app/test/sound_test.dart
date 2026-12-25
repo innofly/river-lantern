@@ -185,7 +185,7 @@ void main() {
       }
     });
 
-    testWidgets('메뉴의 소리 설정에서 셋을 따로 끄고 켜며, 저장된다', (tester) async {
+    testWidgets('메뉴의 설정에서 셋을 따로 끄고 켜며, 저장된다', (tester) async {
       tester.view.physicalSize = const Size(393, 852);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -193,8 +193,8 @@ void main() {
       final store = await Store.open();
       await tester.pumpWidget(RiverApp(store: store));
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.ensureVisible(find.text('소리 설정'));
-      await tester.tap(find.text('소리 설정'));
+      await tester.ensureVisible(find.text('설정'));
+      await tester.tap(find.text('설정'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       List<bool> shown() => [for (final s in tester.widgetList<Switch>(find.byType(Switch))) s.value];

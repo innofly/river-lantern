@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flame/game.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +15,7 @@ import 'launch.dart';
 import 'letters.dart';
 import 'level.dart' show sectionStarts, sections;
 import 'paint.dart';
+import 'privacy.dart';
 import 'progress.dart';
 import 'sound.dart';
 import 'store.dart';
@@ -31,12 +33,23 @@ TextStyle jua(double size, [Color color = ink]) => TextStyle(fontFamily: 'Jua', 
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  registerFontLicenses();
   // 세로 화면 고정. 가로로 돌리면 앞을 내다볼 거리가 너무 짧아집니다.
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   // 시작 화면 그림을 먼저 읽어, 시스템 시작 화면이 사라지는 순간 바로 이어지게 합니다. 못 읽으면 남색만 보입니다.
   final launch = await LaunchArt.load().then<LaunchArt?>((a) => a, onError: (_) => null);
   runApp(LaunchGate(art: launch, load: prepareApp));
 }
+
+/// 화면에 보여 주는 버전. pubspec.yaml과 같아야 합니다(테스트로 확인).
+const appVersion = '1.0.0';
+
+/// 라이선스 화면에 글꼴을 더합니다. 쓰는 패키지들은 Flutter가 알아서 넣습니다.
+void registerFontLicenses() => LicenseRegistry.addLicense(() async* {
+      for (final (name, file) in const [('Jua', 'Jua'), ('Gowun Dodum', 'GowunDodum')]) {
+        yield LicenseEntryWithLineBreaks(['글꼴 $name'], await rootBundle.loadString('assets/fonts/OFL-$file.txt'));
+      }
+    });
 
 /// 저장 기록과 그림을 읽어 게임 화면을 만듭니다.
 Future<Widget> prepareApp() async {
@@ -64,6 +77,9 @@ class RiverApp extends StatelessWidget {
     return MaterialApp(
       title: '강물 등불',
       debugShowCheckedModeBanner: false,
+      locale: const Locale('ko'),
+      supportedLocales: const [Locale('ko')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         brightness: Brightness.dark,
         fontFamily: 'GowunDodum',
@@ -227,7 +243,7 @@ class _GameScreenState extends State<GameScreen> {
     _mute.value = sfx.muted;
   }
 
-  /// 배경음, 효과음, 진동 스위치. 메뉴의 '소리 설정'과 일시정지 화면에 같은 것을 씁니다.
+  /// 배경음, 효과음, 진동 스위치. 메뉴의 '설정'과 일시정지 화면에 같은 것을 씁니다.
   Widget _soundPanel() => _SoundPanel(
         listen: _mute,
         rows: [
@@ -263,7 +279,8 @@ class _GameScreenState extends State<GameScreen> {
         ],
       );
 
-  void _openSound() => showDialog<void>(
+  /// 메뉴 위에 카드 한 장을 띄웁니다.
+  void _showCard(List<Widget> children) => showDialog<void>(
         context: context,
         barrierLabel: '닫기',
         barrierColor: const Color(0xB306121B),
@@ -271,16 +288,54 @@ class _GameScreenState extends State<GameScreen> {
           backgroundColor: const Color(0x00000000),
           elevation: 0,
           insetPadding: const EdgeInsets.all(16),
-          child: _card([
-            Text('소리 설정', style: jua(28, cream), textAlign: TextAlign.center),
-            const SizedBox(height: 14),
-            _soundPanel(),
-          ], footer: [
+          child: _card(children, footer: [
             const SizedBox(height: 6),
             _LineButton('닫기', () => Navigator.of(context).pop()),
           ]),
         ),
       );
+
+  void _openSettings() => _showCard([
+        Text('설정', style: jua(28, cream), textAlign: TextAlign.center),
+        const SizedBox(height: 14),
+        _soundPanel(),
+        Wrap(alignment: WrapAlignment.center, children: [
+          _TextLink(privacyTitle, _openPrivacy),
+          _TextLink('라이선스', _openLicenses),
+        ]),
+        const Text('버전 $appVersion', style: TextStyle(fontSize: 13, color: muted), textAlign: TextAlign.center),
+        const SizedBox(height: 6),
+      ]);
+
+  void _openPrivacy() {
+    Widget body(String text) =>
+        Text(keepAll(text), semanticsLabel: text, style: const TextStyle(fontSize: 15, height: 1.6, color: soft));
+    _showCard([
+      Text(privacyTitle, style: jua(26, cream), textAlign: TextAlign.center),
+      const SizedBox(height: 4),
+      const Text(privacyDate, style: TextStyle(fontSize: 13, color: muted), textAlign: TextAlign.center),
+      const SizedBox(height: 14),
+      body(privacyIntro),
+      for (final (title, text) in privacySections) ...[
+        const SizedBox(height: 18),
+        Text(title, style: jua(18, cream)),
+        const SizedBox(height: 4),
+        body(text),
+      ],
+      const SizedBox(height: 8),
+    ]);
+  }
+
+  void _openLicenses() => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (context) => Theme(
+          data: ThemeData(
+            fontFamily: 'GowunDodum',
+            colorScheme: ColorScheme.fromSeed(seedColor: deep, brightness: Brightness.dark, surface: deep, primary: glow),
+            cardColor: deep,
+          ),
+          child: const LicensePage(applicationName: '강물 등불', applicationVersion: '버전 $appVersion'),
+        ),
+      ));
 
   void _togglePause() => game.phase.value == Phase.play ? game.pause() : game.resume();
 
@@ -737,14 +792,9 @@ class _GameScreenState extends State<GameScreen> {
         for (final (label, onTap) in [
           ('조작 배우기', _startLesson),
           ('등불 엽서', _openLanternCard),
-          ('소리 설정', _openSound),
+          ('설정', _openSettings),
         ])
-          TextButton(
-            onPressed: onTap,
-            style: TextButton.styleFrom(
-                foregroundColor: soft, minimumSize: const Size(72, 44), padding: const EdgeInsets.symmetric(horizontal: 8)),
-            child: Text(label, style: const TextStyle(fontSize: 15)),
-          ),
+          _TextLink(label, onTap),
       ]),
     ]);
   }
@@ -909,6 +959,21 @@ class _LessonNote extends StatelessWidget {
 String practiceLabel(int letter) => '편지 연습 · ${sections[letter].name}부터';
 
 /// 테두리만 있는 보조 버튼.
+/// 테두리 없는 작은 글자 버튼.
+class _TextLink extends StatelessWidget {
+  const _TextLink(this.label, this.onTap);
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+            foregroundColor: soft, minimumSize: const Size(72, 44), padding: const EdgeInsets.symmetric(horizontal: 8)),
+        child: Text(label, style: const TextStyle(fontSize: 15)),
+      );
+}
+
 class _LineButton extends StatelessWidget {
   const _LineButton(this.label, this.onTap);
   final String label;

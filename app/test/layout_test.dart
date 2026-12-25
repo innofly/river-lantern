@@ -59,13 +59,13 @@ void main() {
         }
 
         await check('메뉴');
-        await tap('소리 설정');
+        await tap('설정');
         await tester.pump(const Duration(milliseconds: 300));
-        await check('소리 설정');
+        await check('설정');
         expect(find.text('배경음'), findsOneWidget);
         await tap('닫기');
         await tester.pump(const Duration(milliseconds: 300));
-        await check('소리 설정을 닫은 뒤');
+        await check('설정을 닫은 뒤');
         expect(find.text('배경음'), findsNothing);
         await tap('조작 배우기');
         for (final s in LessonStep.values) {
