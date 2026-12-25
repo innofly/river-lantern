@@ -14,6 +14,8 @@ import 'package:river_lantern/store.dart';
 import 'package:river_lantern/tutorial.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'widget_test.dart' show FakeSfx;
+
 /// 대표 화면 크기(논리 px, 근사값).
 const screens = {
   '갤럭시 Z 폴드 겉화면': Size(344, 882),
@@ -74,7 +76,7 @@ void main() {
 
         SharedPreferences.setMockInitialValues({'river-lantern-best': 98765});
         final store = await Store.open();
-        await tester.pumpWidget(RiverApp(store: store, art: art));
+        await tester.pumpWidget(RiverApp(store: store, art: art, sfx: FakeSfx(muted: true)));
         await tester.pump(const Duration(milliseconds: 100));
         final game = tester.widget<GameWidget<RiverGame>>(find.byType(GameWidget<RiverGame>)).game!;
 
