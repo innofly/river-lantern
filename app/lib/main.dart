@@ -661,6 +661,7 @@ class _GameScreenState extends State<GameScreen> {
       _rule(const _RockIcon(), '배 3척을 모두 잃으면 끝나요'),
       _rule(const _LanternIcon(), '등불을 이어 모으면 점수 ×2, ×3'),
       _rule(const _GrazeIcon(), '바위를 살짝 스치면 보너스'),
+      _rule(const _WhirlIcon(), '소용돌이에 돌면 연속이 끊겨요'),
       const SizedBox(height: 8),
       if (letter) ...[
         const Text('강가에서 편지 한 통이 왔어요.', style: TextStyle(fontSize: 16, color: soft), textAlign: TextAlign.center),
@@ -1263,6 +1264,32 @@ class _GrazeIcon extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..color = const Color(0xAABFE6FF);
     c.drawArc(const Rect.fromLTWH(13, 22, 12, 8), .2, 2.2, false, wind);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+class _WhirlIcon extends CustomPainter {
+  const _WhirlIcon();
+
+  @override
+  void paint(Canvas c, Size s) {
+    c.drawRect(Offset.zero & s, Paint()..color = const Color(0xFF0F3147));
+    c.translate(18, 18);
+    c.scale(1, .72);
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 3; i++) {
+      p
+        ..strokeWidth = 2 - i * .3
+        ..color = const Color(0xFFC8E8FF).withValues(alpha: .95 - i * .22);
+      final ring = Rect.fromCircle(center: Offset.zero, radius: 5.5 + i * 4.2);
+      c.drawArc(ring, i * 1.7, 2.3, false, p);
+      c.drawArc(ring, i * 1.7 + 3.14, 1.8, false, p);
+    }
+    c.drawCircle(Offset.zero, 2.6, Paint()..color = const Color(0xFF020A10));
   }
 
   @override

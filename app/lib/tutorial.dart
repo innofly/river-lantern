@@ -1,4 +1,4 @@
-// 첫 실행 튜토리얼: 잔잔한 강에서 끌기 → 등불 모으기 → 바위 피하기 → 돌과 연잎 줍기를 직접 해 봅니다.
+// 첫 실행 튜토리얼: 잔잔한 강에서 끌기 → 등불 모으기 → 바위 피하기 → 소용돌이에서 돌아 보기 → 돌과 연잎 줍기를 직접 해 봅니다.
 //
 // 거리가 늘지 않고 배를 잃지도 않습니다. 점수, 경험치, 편지, 모은 등불 수에도 들어가지 않습니다.
 import 'dart:math' as math;
@@ -14,6 +14,7 @@ enum LessonStep {
   move('좌우로 끌어 보세요', '배가 손가락을 따라와요.', 2),
   lantern('등불을 모아 보세요', '배가 등불에 닿으면 모을 수 있어요.', 3),
   rock('바위를 피해 보세요', '지금은 부딪혀도 괜찮아요.', 2),
+  whirl('소용돌이에 들어가 보세요', '빙빙 돌다가 튕겨 나와요.', 1),
   stone('돌을 주워 보세요', '앞으로 날아가 길을 열어 줘요.', 1),
   leaf('연잎을 주워 보세요', '한 번은 부딪혀도 지켜 줘요.', 2);
 
@@ -83,6 +84,14 @@ class Lesson {
           _rock = null;
           _did(g);
         }
+      case LessonStep.whirl:
+        final r = _rock;
+        if (r == null) {
+          // 배가 있는 자리로 내려보내, 가만히 있으면 강가에서도 빨려 들게 합니다. 피하면 다시 나옵니다.
+          g.obs.add(_rock = Obstacle.whirl(g.boatX, -80)..look = g.section.theme.index);
+        } else if (g.spin == null && r.y > g.boatY + 90) {
+          _rock = null;
+        }
       case LessonStep.stone:
         final r = _rock;
         if (r == null && g.pickups.isEmpty && g.stones.isEmpty) {
@@ -114,6 +123,13 @@ class Lesson {
   void _sendLog(RiverGame g, double x, double w, double y) =>
       g.obs.add(_rock = Obstacle.log(x, y, w, 20, 0)..look = g.section.theme.index);
 
+  /// 소용돌이에서 튕겨 나와 내려앉았을 때.
+  void onSpun(RiverGame g) {
+    if (step != LessonStep.whirl || _rest >= 0) return;
+    _rock = null;
+    _did(g);
+  }
+
   /// 물수제비 돌이 통나무를 치웠을 때.
   void onSkip(RiverGame g) {
     if (step != LessonStep.stone || _rest >= 0) return;
@@ -139,7 +155,7 @@ class Lesson {
     view.value = (step: step, n: count + 1);
     if (count >= step.goal) {
       _rest = 1.1;
-      g.cheer(const ['좋아요!', '잘했어요!', '완벽해요!', '시원하네요!', '든든하죠?'][step.index]);
+      g.cheer(const ['좋아요!', '잘했어요!', '완벽해요!', '배는 그대로예요!', '시원하네요!', '든든하죠?'][step.index]);
     } else if (step == LessonStep.move) {
       g.sfx.play('coin0.wav');
     }
@@ -185,6 +201,17 @@ class Lesson {
           if (x + s * 30 < g.bank || x + s * 30 > g.W - g.bank) continue;
           for (var i = 0; i < 2; i++) {
             _chevron(c, x + s * i * 11, r.y, s, rgba(255, 226, 160, .95 - .3 * i - .3 * pulse));
+          }
+        }
+      case LessonStep.whirl:
+        final r = _rock;
+        if (r == null || g.spin != null || r.used || r.y > g.boatY) return;
+        // 바위와 반대로, 가운데를 가리키는 화살표: 들어가 보라는 뜻입니다.
+        for (final s in const [-1.0, 1.0]) {
+          final x = r.x + s * (92 - 8 * pulse);
+          if (x + s * 20 < g.bank || x + s * 20 > g.W - g.bank) continue;
+          for (var i = 0; i < 2; i++) {
+            _chevron(c, x + s * i * 11, r.y, -s, rgba(190, 236, 255, .95 - .3 * i - .3 * pulse));
           }
         }
       case LessonStep.stone:

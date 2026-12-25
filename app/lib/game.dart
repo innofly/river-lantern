@@ -1619,6 +1619,7 @@ class RiverGame extends FlameGame {
       rips.addAll([Ripple(boatX, boatY + 8, 8, .9), Ripple(boatX, boatY + 8, 18, .6)]);
       _splash(boatX, boatY + 6, const Color(0xFFCFE6F5), 6);
       Haptics.light();
+      lesson?.onSpun(this);
     } else if (!s.tossing && s.wound) {
       s.toss(x, y, _landing(w.x));
       w.used = true;

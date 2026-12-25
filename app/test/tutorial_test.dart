@@ -42,6 +42,8 @@ void follow(RiverGame g) {
       if (g.lans.isNotEmpty) g.aim(g.lans.reduce((a, b) => a.y > b.y ? a : b).x);
     case LessonStep.rock:
       if (g.obs.isNotEmpty) g.aim(g.obs.first.x < g.W / 2 ? g.W * .8 : g.W * .2);
+    case LessonStep.whirl:
+      if (g.obs.isNotEmpty) g.aim(g.obs.last.x);
     case LessonStep.stone || LessonStep.leaf:
       if (g.pickups.isNotEmpty) g.aim(g.pickups.first.x);
   }
@@ -70,7 +72,7 @@ void main() {
   });
 
   for (final size in const [Size(344, 780), Size(375, 560), Size(390, 760), Size(800, 1180)]) {
-    test('$size: 끌기 → 등불 → 바위 → 돌 → 연잎을 차례로 해내면 40초 안에 끝나고 기록에 남지 않는다', () async {
+    test('$size: 끌기 → 등불 → 바위 → 소용돌이 → 돌 → 연잎을 차례로 해내면 40초 안에 끝나고 기록에 남지 않는다', () async {
       final g = await gameWith({}, size);
       final seen = <LessonStep>{};
       final sec = run(g, () => g.phase.value == Phase.over, drive: () {
@@ -126,6 +128,28 @@ void main() {
     expect(hits, greaterThanOrEqualTo(4));
     expect((g.lives.value, g.lesson!.count, g.phase.value), (maxLives, 0, Phase.play));
     run(g, () => g.phase.value == Phase.over, drive: () => follow(g));
+  });
+
+  test('소용돌이 단계: 배가 있는 자리로 내려와 돌다 튕겨 나오면 넘어가고, 피하면 다시 나온다', () async {
+    final g = await gameWith();
+    run(g, () => g.lesson?.step == LessonStep.whirl, drive: () => follow(g));
+    // 일부러 피합니다.
+    final seen = <Obstacle>{};
+    for (var i = 0; i < 60 * 12; i++) {
+      if (g.obs.isNotEmpty) g.aim(g.obs.last.x < g.W / 2 ? g.W : 0);
+      g.update(1 / 60);
+      seen.addAll(g.obs.where((o) => o.y < g.boatY)); // 화면 아래에 남은 앞 단계의 바위는 빼고 봅니다.
+      expect((g.obs.where((o) => o.y < g.boatY).length <= 1, g.spin), (true, null));
+    }
+    expect(seen.length, greaterThan(1));
+    expect(seen.every((o) => o.kind == Kind.whirl), isTrue);
+    expect(g.lesson!.count, 0);
+    // 이번에는 가만히 둡니다. 새 소용돌이가 배 쪽으로 내려와 빨아들입니다.
+    run(g, () => g.spin != null, limit: 12);
+    expect(g.lesson!.count, 0);
+    run(g, () => g.spin == null, limit: 3);
+    expect((g.lesson!.count, g.lives.value, g.lesson!.step), (1, maxLives, LessonStep.whirl));
+    run(g, () => g.lesson?.step == LessonStep.stone, limit: 3);
   });
 
   test('돌 단계: 주운 돌이 앞의 통나무를 치워야 넘어가고, 놓치면 다시 나온다', () async {
@@ -209,6 +233,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('떠날 준비가 됐어요'), findsOneWidget);
+    expect(find.text(keepAll('소용돌이에 돌면 연속이 끊겨요')), findsOneWidget);
     await tester.ensureVisible(find.text('편지 읽기'));
     await tester.tap(find.text('편지 읽기'));
     await tester.pump(const Duration(milliseconds: 100));
