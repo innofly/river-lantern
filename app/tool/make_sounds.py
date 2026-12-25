@@ -216,4 +216,19 @@ s = [(a - b) * .9 * math.sin(math.pi * (i / n) ** .6) ** 2 for i, (a, b) in enum
 for i, f in enumerate([392, 494, 587, 784]):
     tone(s, f, .22, 'sine', .07, .08 + i * .11, slide=f * 1.5)
 save('rapids.wav', s)
+
+# 소용돌이: 두 번 감기며 빨라지는 물소리와, 빨려 들며 낮아지는 음. 끝나는 때(1.1초)에 배가 튀어 오릅니다.
+n = int(SR * 1.15)
+raw = [random.random() * 2 - 1 for _ in range(n)]
+hi, lo = lowpass(lowpass(raw, 1300), 1300), lowpass(raw, 200)
+s = buf(1.2)
+phase = 0.0
+for i in range(n):
+    q = i / n
+    turn = math.cos(4 * math.pi * q ** 1.35)
+    fade = min(1, q / .08) * min(1, (1 - q) / .1)
+    s[i] += (hi[i] - lo[i]) * (.62 - .38 * turn) * (.55 + .45 * q) * fade
+    phase += (560 * (240 / 560) ** q + 38 * turn) / SR
+    s[i] += .085 * math.sin(2 * math.pi * phase) * fade
+save('whirl.wav', s)
 print('done')

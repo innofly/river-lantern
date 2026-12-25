@@ -136,7 +136,7 @@ void main() {
         game.lanterns = 123456;
         game.maxChain = 999;
         game.grazes = 999;
-        game.cause = 'whirl';
+        game.cause = 'pillar';
         // 레벨이 여러 단계 오르고 새 배를 얻는 가장 긴 게임 오버 화면
         game.reward = RunReward(xpBefore: 0, gain: xpForLevel(12));
         game.phase.value = Phase.over;

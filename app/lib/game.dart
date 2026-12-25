@@ -16,6 +16,7 @@ import 'paint.dart';
 import 'rapids.dart';
 import 'scene.dart';
 import 'sound.dart';
+import 'spin.dart';
 import 'progress.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -91,11 +92,27 @@ class Obstacle {
         vx = 0,
         shape = const [];
 
+  Obstacle.copy(Obstacle o)
+      : kind = o.kind,
+        x = o.x,
+        y = o.y,
+        vx = o.vx,
+        w = o.w,
+        r = o.r,
+        h = o.h,
+        shape = o.shape;
+
   final Kind kind;
   double x, y, vx, w;
   final double r, h;
   final List<(double, double)> shape;
   bool gone = false;
+
+  /// 한 번 배를 돌리고 놓아 준 소용돌이. 다시 끌어당기지 않고 흘러갑니다.
+  bool used = false;
+
+  /// 배를 놓아 준 뒤 사그라드는 정도. 1에서 0이 되면 사라집니다.
+  double left = 1;
 
   /// 아슬아슬 판정: 배가 지나가는 동안 가장 가까웠던 틈(px)과 판정 여부.
   double clear = double.infinity;
@@ -779,6 +796,18 @@ class RiverGame extends FlameGame {
 
   /// 기기의 '동작 줄이기'가 켜져 있으면 화면을 흔들지 않고, 부딪힐 때의 붉은 번쩍임을 줄입니다.
   bool reduceMotion = false;
+
+  /// 소용돌이에 빨려 들어 돌고 있거나 튕겨 나가는 중이면 그 움직임.
+  Spin? spin;
+  Obstacle? _spinIn;
+  bool get airborne => spin?.tossing ?? false;
+
+  /// 강물의 빠르기 배율. 배가 도는 동안 거의 멈췄다가, 튕겨 나온 뒤 천천히 돌아옵니다.
+  double _calm = 1;
+  static const _calmBack = 1.8;
+
+  /// 튕겨 나올 때 손가락이 있던 자리. 그 근처에서 조금 떨리는 것만으로는 배가 끌려가지 않습니다.
+  double? _heldX, _fingerX;
   String? lastPattern;
 
   // 구간
@@ -906,6 +935,11 @@ class RiverGame extends FlameGame {
     sparks = [];
     boatX = lane(boatX);
     boatTx = lane(boatTx);
+    if (spin case final s? when s.tossing) {
+      s.fromX = lane(s.fromX);
+      s.toX = lane(s.toX);
+      s.fromY += dy;
+    }
   }
 
   /// 강둑 장식을 한쪽에 깔고, 그 줄이 한 바퀴 도는 길이를 정합니다.
@@ -959,8 +993,14 @@ class RiverGame extends FlameGame {
 
   // ---------- 조작 ----------
 
-  void aim(double x) {
+  void aim(double x, {bool down = false}) {
     if (phase.value != Phase.play || W == 0) return;
+    _fingerX = x;
+    if (spin != null) return;
+    if (_heldX case final h?) {
+      if (!down && (x - h).abs() < 12) return;
+      _heldX = null;
+    }
     boatTx = x.clamp(bank + edgeReach, W - bank - edgeReach).toDouble();
   }
 
@@ -1094,6 +1134,9 @@ class RiverGame extends FlameGame {
   }
 
   void _clearRiver() {
+    spin = _spinIn = null;
+    _heldX = _fingerX = null;
+    _calm = 1;
     pickups = [];
     stones = [];
     leaf = false;
@@ -1384,11 +1427,15 @@ class RiverGame extends FlameGame {
     if (ph == Phase.play) {
       final push = rapids?.holds(boatY) ?? false;
       rush = (rush + (push ? dt : -dt) / rapidsRamp).clamp(0, 1).toDouble();
-      speed = lesson?.speedFor(this) ?? _baseSpeed * (1 + (rapidsBoost - 1) * rush);
+      speed = (lesson?.speedFor(this) ?? _baseSpeed * (1 + (rapidsBoost - 1) * rush)) * _stepCalm(dt);
       inv = debugGod ? 1 : math.max(0, inv - dt);
-      if (keyDir != 0) boatTx = (boatTx + keyDir * 380 * dt).clamp(bank + edgeReach, W - bank - edgeReach).toDouble();
+      if (keyDir != 0 && spin == null) boatTx = (boatTx + keyDir * 380 * dt).clamp(bank + edgeReach, W - bank - edgeReach).toDouble();
       final px = boatX;
-      boatX += (boatTx - boatX) * math.min(1, dt * 13);
+      if (spin case final s?) {
+        _stepSpin(s, dt);
+      } else {
+        boatX += (boatTx - boatX) * math.min(1, dt * 13);
+      }
       _whirlPull(dt);
       boatX = boatX.clamp(bank + 14, W - bank - 14).toDouble();
       _swingBell(dt, (boatX - px) / dt);
@@ -1467,19 +1514,9 @@ class RiverGame extends FlameGame {
     rips.removeWhere((r) => r.a <= 0);
     for (final o in obs) {
       o.y += v;
-      if (o.kind == Kind.log && o.vx != 0) {
-        o.x += o.vx * dt;
-        if (o.x < bank) {
-          o.x = bank;
-          o.vx = -o.vx;
-        }
-        if (o.x + o.w > W - bank) {
-          o.x = W - bank - o.w;
-          o.vx = -o.vx;
-        }
-      }
+      _floatLog(o, dt);
     }
-    obs.removeWhere((o) => o.y > H + 90);
+    obs.removeWhere((o) => o.y > H + 90 || (o.used && (o.left -= dt / .8) <= 0));
     for (final d in decks) {
       d.y += v;
     }
@@ -1524,12 +1561,26 @@ class RiverGame extends FlameGame {
     if (lesson case final l? when phase.value == Phase.play) _stepLesson(l, dt, v);
   }
 
+  /// 떠다니는 통나무를 좌우로 움직입니다. 강둑에 닿으면 되돌아옵니다.
+  void _floatLog(Obstacle o, double dt) {
+    if (o.kind != Kind.log || o.vx == 0) return;
+    o.x += o.vx * dt;
+    if (o.x < bank) {
+      o.x = bank;
+      o.vx = -o.vx;
+    }
+    if (o.x + o.w > W - bank) {
+      o.x = W - bank - o.w;
+      o.vx = -o.vx;
+    }
+  }
+
   /// 소용돌이가 배와 근처 등불을 가운데로 끌어당깁니다.
   void _whirlPull(double dt) {
     for (final o in obs) {
-      if (o.kind != Kind.whirl) continue;
+      if (o.kind != Kind.whirl || o.used) continue;
       final d = _dist(o.x, o.y, boatX, boatY);
-      if (d < whirlPull && d > 1) {
+      if (spin == null && d < whirlPull && d > 1) {
         boatX += (o.x - boatX) / d * 420 * (1 - d / whirlPull) * dt;
       }
       for (final l in lans) {
@@ -1539,24 +1590,119 @@ class RiverGame extends FlameGame {
     }
   }
 
+  // ---------- 소용돌이에 빨려 들기(spin.dart) ----------
+
+  /// 배를 잃는 대신 빙빙 돌다 튕겨 나갑니다. 연속은 끊깁니다.
+  void _spinInto(Obstacle o) {
+    spin = Spin(boatX - o.x, boatY - o.y, still: reduceMotion);
+    _spinIn = o;
+    chain = 0;
+    chainT = 0;
+    sfx.play('whirl.wav');
+    Haptics.medium();
+  }
+
+  double _stepCalm(double dt) {
+    final s = spin;
+    return _calm = s != null && !s.tossing ? _calm * math.exp(-dt * 12) : math.min(1, _calm + dt / _calmBack);
+  }
+
+  void _stepSpin(Spin s, double dt) {
+    final w = _spinIn!;
+    s.tossing ? s.tossed += dt : s.time += dt;
+    final (x, y) = s.at(w.x, w.y, boatY);
+    boatX = boatTx = x;
+    if (s.landed) {
+      spin = _spinIn = null;
+      inv = 1.1;
+      _heldX = _fingerX;
+      rips.addAll([Ripple(boatX, boatY + 8, 8, .9), Ripple(boatX, boatY + 8, 18, .6)]);
+      _splash(boatX, boatY + 6, const Color(0xFFCFE6F5), 6);
+      Haptics.light();
+    } else if (!s.tossing && s.wound) {
+      s.toss(x, y, _landing(w.x));
+      w.used = true;
+      _splash(x, y, const Color(0xFFCFE6F5), 12);
+      sfx.play('splash.wav');
+    }
+  }
+
+  /// 튕겨 나가 내려앉을 자리. 좌우와 거리는 그때그때 다르지만, 내려앉은 뒤 [need]초를 가만히 있어도
+  /// 부딪히지 않는 자리에서만 고릅니다. 그런 자리가 없으면 가장 오래 버틸 수 있는 자리입니다.
+  /// 되도록 가까운 자리를 쓰고, 가까운 데가 다 막혔을 때만 멀리 날아갑니다.
+  double _landing(double from) {
+    const need = .8, near = 170;
+    final lo = bank + edgeReach, hi = W - bank - edgeReach;
+    final spots = [
+      for (final side in const [-1, 1])
+        for (var d = 56.0 + _itemRoll((0, 8)); d < W; d += 8)
+          if (from + side * d >= lo && from + side * d <= hi) from + side * d
+    ];
+    if (spots.isEmpty) return from.clamp(lo, hi).toDouble();
+    final clear = _clearTimes(spots, tossTime, tossTime + need);
+    final longest = clear.reduce(math.max);
+    final good = [
+      for (final (i, x) in spots.indexed)
+        if (clear[i] >= math.min(longest, need)) x
+    ];
+    final close = good.where((x) => (x - from).abs() < near).toList();
+    if (close.isNotEmpty) good.replaceRange(0, good.length, close);
+    final left = good.where((x) => x < from).toList(), right = good.where((x) => x > from).toList();
+    final to = left.isEmpty || (right.isNotEmpty && _itemRng.nextBool()) ? right : left;
+    return to[_itemRng.nextInt(to.length)];
+  }
+
+  /// 배가 각 자리에 [from]초 뒤부터 가만히 있을 때, 처음 부딪힐 때까지의 시간. [until]초까지만 봅니다.
+  List<double> _clearTimes(List<double> xs, double from, double until) {
+    const tick = 1 / 40, margin = 8.0;
+    final out = List.filled(xs.length, until - from);
+    final full = _baseSpeed * (1 + (rapidsBoost - 1) * rush);
+    final ahead = [
+      for (final o in obs)
+        if (o != _spinIn && !o.used && !o.gone) Obstacle.copy(o)
+    ];
+    var calm = _calm;
+    for (var time = 0.0; time < until; time += tick) {
+      calm = math.min(1, calm + tick / _calmBack);
+      for (final o in ahead) {
+        o.y += full * calm * tick;
+        _floatLog(o, tick);
+      }
+      if (time < from) continue;
+      for (final (i, x) in xs.indexed) {
+        if (out[i] < until - from) continue;
+        // 다른 소용돌이는 끌어당기는 범위까지 피합니다.
+        final near = ahead.any(
+            (o) => gapTo(o, x, boatY - 2) < (o.kind == Kind.whirl ? whirlPull - whirlCore : margin));
+        if (near) out[i] = time - from;
+      }
+    }
+    return out;
+  }
+
   void _collide() {
     final bx = boatX, by = boatY - 2;
+    // 도는 동안과 튀어 오른 동안에는 무엇에도 닿지 않습니다.
+    if (spin != null) return;
     var hit = false;
     for (final o in obs) {
-      if (o.gone) continue;
+      if (o.gone || o.used) continue;
       final g = gapTo(o, bx, by);
       if (g < 0 && o.kind == Kind.pillar) _touchBridge(o);
       if (g < 0 && inv <= 0 && leaf) {
         _leafGuard(o);
         continue;
       }
+      if (g < 0 && inv <= 0 && o.kind == Kind.whirl) {
+        _spinInto(o);
+        return;
+      }
       if (g < 0 && inv <= 0) {
         o.gone = true;
         _hitBoat(switch (o.kind) {
           Kind.log => 'log',
           Kind.pillar => 'pillar',
-          Kind.whirl => 'whirl',
-          Kind.rock => 'rock',
+          _ => 'rock',
         });
         hit = true;
         break;
@@ -1598,7 +1744,7 @@ class RiverGame extends FlameGame {
       k.y += v;
     }
     pickups.removeWhere((k) {
-      if (playing && _dist(k.x, k.y, boatX, boatY - 2) < pickupReach) {
+      if (playing && spin == null && _dist(k.x, k.y, boatX, boatY - 2) < pickupReach) {
         _pick(k);
         return true;
       }
@@ -2045,8 +2191,41 @@ class RiverGame extends FlameGame {
     if (phase.value == Phase.crash) {
       return (boatX, boatY + crashT * 10, tilt + crashT * 1.4, math.max(0, 1 - crashT * .9));
     }
+    if (spin case final s?) {
+      final (x, y) = s.at(_spinIn!.x, _spinIn!.y, boatY);
+      return (x, y - s.lift, s.tilt, 1);
+    }
     final blink = !debugGod && inv > 0 && (inv * 8).floor().isOdd;
     return (boatX, boatY + math.sin(t * 3) * 1.5, tilt + math.sin(t * 2.2) * .03, blink ? .3 : 1);
+  }
+
+  /// 도는 배의 크기와 도는 모습을 [draw]에 입힙니다. 튀어 오른 동안에는 물에 그림자를 남깁니다.
+  void drawSpinning(Canvas c, void Function() draw) {
+    final s = spin;
+    if (s == null) return draw();
+    final (x, y, _, _) = boatPose();
+    if (s.lift > 0) {
+      final k = 1 - s.lift / 90;
+      c.drawOval(Rect.fromCenter(center: Offset(x, y + s.lift + 12), width: 44 * k, height: 13 * k),
+          Paint()..color = rgba(3, 14, 22, .34));
+    }
+    c.save();
+    c.translate(x, y);
+    c.scale(s.scale * s.face, s.scale);
+    c.translate(-x, -y);
+    draw();
+    c.restore();
+  }
+
+  /// 소용돌이 하나. 배를 놓아 준 뒤에는 작아지며 사라집니다.
+  void drawWhirling(Canvas c, Obstacle o, void Function(double x, double y) draw) {
+    if (o.left >= 1) return draw(o.x, o.y);
+    final k = math.max(.001, o.left);
+    c.save();
+    c.translate(o.x, o.y);
+    c.scale(k);
+    draw(0, 0);
+    c.restore();
   }
 
   @override
@@ -2167,7 +2346,7 @@ class RiverGame extends FlameGame {
     }
     drawRapidsIn(c);
     for (final o in obs) {
-      if (o.kind == Kind.whirl) drawWhirl(c, o.x, o.y, t);
+      if (o.kind == Kind.whirl) drawWhirling(c, o, (x, y) => drawWhirl(c, x, y, t));
     }
     drawGates(c);
     for (final o in obs) {
@@ -2189,10 +2368,12 @@ class RiverGame extends FlameGame {
     drawPickups(c);
     drawLeaf(c);
     final (bx, by, bt, ba) = boatPose();
-    drawBoat(c, bx, by, bt, ba, t);
-    if (deco.value == decoStar) drawSailStar(c, bx, by, bt, ba, sailX: 5, sailY: -8, r: 4.5);
-    if (deco.value == decoBell) drawBoatBell(c, bx, by, bt, ba, bellAng);
-    if (deco.value == decoRabbit) drawSailRabbit(c, bx, by, bt, ba, sailX: 5, sailY: -8, r: 5);
+    drawSpinning(c, () {
+      drawBoat(c, bx, by, bt, ba, t);
+      if (deco.value == decoStar) drawSailStar(c, bx, by, bt, ba, sailX: 5, sailY: -8, r: 4.5);
+      if (deco.value == decoBell) drawBoatBell(c, bx, by, bt, ba, bellAng);
+      if (deco.value == decoRabbit) drawSailRabbit(c, bx, by, bt, ba, sailX: 5, sailY: -8, r: 5);
+    });
     drawStones(c);
     for (final d in decks) {
       drawDeck(c, W, d.y, d.h, t);

@@ -401,7 +401,7 @@ class _GameScreenState extends State<GameScreen> {
                 Positioned.fill(
                   child: Listener(
                     behavior: HitTestBehavior.opaque,
-                    onPointerDown: (e) => game.aim(e.localPosition.dx),
+                    onPointerDown: (e) => game.aim(e.localPosition.dx, down: true),
                     onPointerMove: (e) => game.aim(e.localPosition.dx),
                     onPointerHover: (e) => game.aim(e.localPosition.dx),
                     child: ClipRect(child: GameWidget(game: game)),
@@ -830,7 +830,6 @@ class _GameScreenState extends State<GameScreen> {
   String get _causeText => switch (game.cause) {
         'log' => '통나무에 걸렸어요',
         'pillar' => '기둥에 부딪혔어요',
-        'whirl' => '소용돌이에 빠졌어요',
         _ => '바위에 부딪혔어요',
       };
 
