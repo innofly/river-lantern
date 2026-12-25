@@ -13,8 +13,9 @@ import 'package:flutter/painting.dart' show TextPainter, TextSpan, TextStyle;
 import 'art.dart';
 import 'game.dart';
 import 'letters.dart' show decoBell, decoRabbit, decoStar;
-import 'paint.dart' show drawBoatBell, drawDeck, drawPillar, drawSailRabbit, drawSailStar, drawWhirl;
+import 'paint.dart' show drawBoatBell, drawDeck, drawPillar, drawSailRabbit, drawSailStar;
 import 'theme.dart';
+import 'whirl.dart';
 
 /// 그리는 크기(논리 px). tool/prepare_art.py는 이 크기의 약 3배로 그림을 줄여 둡니다.
 /// 충돌 판정(game.dart)은 바꾸지 않았고, 예전 코드 그림과 거의 같은 크기입니다.
@@ -119,7 +120,9 @@ class Scene {
     g.drawNightBoatIn(c);
 
     for (final o in g.obs) {
-      if (o.kind == Kind.whirl) drawWhirl(c, o.x, o.y, g.t, line: themes[o.look].whirl);
+      if (o.kind != Kind.whirl) continue;
+      final th = themes[o.look];
+      drawWhirlArt(c, art.of(th, 'whirl'), art.common('fx/whirl_hole'), art.of(th, 'whirl_petal'), o.x, o.y, g.t);
     }
     g.drawGates(c);
     for (final o in g.obs) {

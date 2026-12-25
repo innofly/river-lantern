@@ -312,7 +312,8 @@ void _festival(Canvas c, DecorItem d, double base, int dir, double t, double ban
 }
 
 /// 소용돌이: 가운데가 어둡고 물결이 빙글빙글 도는 원.
-void drawWhirl(Canvas c, double x, double y, double t, {Color line = const Color(0xFFC8E8FF)}) {
+void drawWhirl(Canvas c, double x, double y, double t) {
+  const line = Color(0xFFC8E8FF);
   c.drawCircle(
       Offset(x, y),
       58,

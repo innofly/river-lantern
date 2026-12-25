@@ -37,7 +37,6 @@ class RiverTheme {
     required this.insetL,
     required this.insetR,
     required this.props,
-    required this.whirl,
     required this.stone,
     this.extras = const [],
   });
@@ -57,9 +56,6 @@ class RiverTheme {
 
   final List<PropSpec> props;
 
-  /// 소용돌이 물결 색.
-  final Color whirl;
-
   /// 다리 기둥과 상판 돌 색(밝은 면).
   final Color stone;
 
@@ -77,7 +73,6 @@ const themes = <RiverTheme>[
     glint: Color(0xFFBFD8EE),
     insetL: 29,
     insetR: 32,
-    whirl: Color(0xFFC8E8FF),
     stone: Color(0xFF6B7684),
     props: [
       PropSpec('willow', width: 104, over: 30, weight: 2, sway: .035, hang: true),
@@ -92,7 +87,6 @@ const themes = <RiverTheme>[
     glint: Color(0xFF9FD8C8),
     insetL: 49,
     insetR: 63,
-    whirl: Color(0xFFE7C77A),
     stone: Color(0xFF5F7A78),
     props: [
       PropSpec('lily_pads', width: 56, over: 28, weight: 3),
@@ -107,7 +101,6 @@ const themes = <RiverTheme>[
     glint: Color(0xFFB9A8F0),
     insetL: 52,
     insetR: 75,
-    whirl: Color(0xFFD8C2FF),
     stone: Color(0xFF8A3A2E),
     props: [
       PropSpec('hanok', width: 92, over: 8, weight: 2),
@@ -126,11 +119,12 @@ const letterImages = ['house_off', 'house_on', 'star', 'letter_paper'];
 const themedImages = [
   'water', 'bank_left', 'bank_right', 'boat', 'lantern', 'rock', 'log',
   'hud', 'button', 'lives_panel', 'combo_panel',
+  'whirl', 'whirl_petal',
 ];
 
 /// 세 테마가 함께 쓰는 그림.
 const commonImages = [
-  'fx/glow', 'fx/reflection', 'fx/wake', 'fx/ripple', 'fx/foam', 'fx/firefly',
+  'fx/glow', 'fx/reflection', 'fx/wake', 'fx/ripple', 'fx/foam', 'fx/firefly', 'fx/whirl_hole',
   'ui/life_on', 'ui/life_off', 'ui/timer_fill', 'ui/timer_track',
   'ui/sound_on', 'ui/sound_off', 'ui/pause', 'ui/resume',
 ];
