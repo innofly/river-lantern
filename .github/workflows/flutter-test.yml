@@ -1,0 +1,42 @@
+name: Flutter 테스트
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# 같은 PR에 새로 푸시하면 돌고 있던 이전 검사는 멈춥니다. main은 끝까지 돌립니다.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: analyze와 test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 프로젝트의 Flutter를 올리면 여기 버전도 함께 올려 주세요.
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - run: flutter pub get --enforce-lockfile
+
+      - run: flutter analyze
+
+      # analyze에서 문제가 나와도 테스트 결과까지 한 번에 볼 수 있게 합니다.
+      - run: flutter test
+        if: ${{ !cancelled() }}
