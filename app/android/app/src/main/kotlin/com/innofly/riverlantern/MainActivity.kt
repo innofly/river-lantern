@@ -1,4 +1,4 @@
-package com.innofly.river_lantern
+package com.innofly.riverlantern
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -299,5 +299,5 @@ Jua(제목)와 Gowun Dodum(본문)에서 앱에 쓰는 글자만 남겨 9.3MB를
 
 스토어 질문의 답, 준비할 것, 맥에서 할 일은 [docs/release.md](../docs/release.md)에 모았습니다.
 
-- **앱 식별자:** 지금은 iOS `com.innofly.riverLantern`, Android `com.innofly.river_lantern`입니다. 스토어에 한 번 올리면 바꿀 수 없으니 출시 전에 확정해야 합니다.
+- **앱 식별자:** iOS와 Android 모두 `com.innofly.riverlantern`으로 정했습니다. 스토어에 한 번 올리면 바꿀 수 없습니다.
 - **그림 저작권:** 테마 그림과 아이콘, 시작 화면은 이미지 생성 도구로 만든 것입니다. 쓴 도구의 상업적 이용 약관을 출시 전에 확인해야 합니다.

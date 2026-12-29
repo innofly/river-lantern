@@ -63,5 +63,5 @@
 - [ ] 출시 준비 나머지 ([할 일과 스토어 답변](docs/release.md))
 - [x] 물수제비 돌과 연잎 (버튼 없이 줍는 순간 쓰임)
 - [x] 급류: 장애물 없이 등불만 이어지는 빠른 물살
-- [ ] 앱 식별자 확정
+- [x] 앱 식별자 확정 (`com.innofly.riverlantern`)
 - [ ] Mac에서 iOS 빌드 후 TestFlight 테스트
